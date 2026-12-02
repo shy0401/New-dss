@@ -1,4 +1,4 @@
-/* 검토 보고서와 인쇄 (DESIGN.md 4.2, 7): 첫 장 표제란 + 근거 해시 + 생성 시각, A4 세로 18mm. */
+/* 검토 보고서와 인쇄 (DESIGN.md 4.2, 7): 첫 장 표제란 + 생성 시각, A4 세로 18mm. 근거 해시는 싣지 않는다(저장 기록에만). */
 
 .report-builder .panel-title { align-items: center; }
 .scenario-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); max-height: 280px; overflow: auto; margin: var(--sp-3) 0; }

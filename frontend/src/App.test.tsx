@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
@@ -31,6 +31,23 @@ describe('App', () => {
     expect(screen.getAllByText('자료 없음').length).toBeGreaterThan(0);
     expect(screen.getByRole('navigation', { name: '주요 메뉴' })).toBeInTheDocument();
     expect(screen.getByText('987,654 kWh')).toBeInTheDocument();
+  });
+
+  it('왼쪽 메뉴를 접으면 아이콘만 남고(메뉴 이름은 말풍선으로), 접은 상태가 이 브라우저에 남는다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response(JSON.stringify(dashboard), { status: 200 })));
+    const { container, unmount } = render(<App />);
+    const shell = container.querySelector('.app-shell') as HTMLElement;
+    expect(shell).not.toHaveClass('nav-collapsed');
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 접기' }));
+    expect(shell).toHaveClass('nav-collapsed');
+    expect(screen.getByRole('link', { name: '지도 분석' })).toHaveAttribute('title', '지도 분석');
+    expect(window.localStorage.getItem('carbon-dss-sidebar')).toBe('collapsed');
+    unmount();
+    const again = render(<App />);
+    expect(again.container.querySelector('.app-shell')).toHaveClass('nav-collapsed');
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 펼치기' }));
+    expect(again.container.querySelector('.app-shell')).not.toHaveClass('nav-collapsed');
+    await screen.findByText('123,456 kWh');
   });
 
   it('없는 주소에서는 대시보드 대신 없는 화면 안내를 보여 준다 (F15)', async () => {

@@ -1,4 +1,4 @@
-import { Activity, BarChart3, BookOpen, BrainCircuit, Database, FileText, Globe2, LandPlot, Leaf, Map, Menu, PlayCircle, Search, X } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, BrainCircuit, Database, FileText, Globe2, LandPlot, Leaf, Map, Menu, PanelLeftClose, PanelLeftOpen, PlayCircle, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useSystemInfo } from '../hooks/useSystemInfo';
@@ -61,24 +61,15 @@ function useScrollableRegions(main: RefObject<HTMLElement | null>) {
   }, [main]);
 }
 
-/** 데스크톱에서 본문을 내려 읽는 동안 고정 머리를 한 줄 요약으로 줄인다(히스테리시스: 160px 넘게 내리면 줄이고 40px 안으로 올리면 되돌림). */
-function useCompactHeader(): boolean {
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const wide = window.matchMedia('(min-width: 1024px)');
-    let current = false;
-    const update = () => {
-      const y = window.scrollY || 0;
-      const next = wide.matches && (current ? y > 40 : y > 160);
-      if (next !== current) { current = next; setCompact(next); }
-    };
-    window.addEventListener('scroll', update, { passive: true });
-    wide.addEventListener?.('change', update);
-    update();
-    return () => { window.removeEventListener('scroll', update); wide.removeEventListener?.('change', update); };
-  }, []);
-  return compact;
+/** 왼쪽 메뉴를 접었는지(아이콘만 60px)를 이 브라우저에 남긴다. 저장소를 못 쓰면 이번 화면에서만 접힌다. */
+export const SIDEBAR_STORAGE_KEY = 'carbon-dss-sidebar';
+function useSidebarCollapsed(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState<boolean>(() => { try { return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'collapsed'; } catch { return false; } });
+  const toggle = useCallback(() => setCollapsed((current) => {
+    try { window.localStorage.setItem(SIDEBAR_STORAGE_KEY, current ? 'open' : 'collapsed'); } catch { /* 저장하지 못해도 이번 화면에는 적용된다 */ }
+    return !current;
+  }), []);
+  return [collapsed, toggle];
 }
 
 /** 빠른 이동 창을 Ctrl+K(맥은 ⌘K)로 여닫는다. 입력 칸에 글자를 치는 중에도 같은 키로 열린다(브라우저 기본 동작만 막음). */
@@ -93,7 +84,7 @@ function useCommandKey(toggle: () => void) {
 }
 
 /**
- * 앱 셸 (DESIGN.md 4.1): 220px 먹녹색 사이드바 + 표제란 머리. 1023px 이하에서는 드로어.
+ * 앱 셸 (DESIGN.md 4.1): 220px 사이드바(접으면 아이콘만 60px) + 한 줄 표제란 머리. 1023px 이하에서는 드로어.
  * 머리 오른쪽에 빠른 이동·화면 설정, 머리 아래 줄에 보는 순서(4.7). 보기 방식이 '발표'면 넓은 화면에서도 사이드바를 드로어로 둔다(themes.css).
  */
 export function Layout() {
@@ -101,7 +92,7 @@ export function Layout() {
   const [palette, setPalette] = useState(false);
   const togglePalette = useCallback(() => setPalette((shown) => !shown), []);
   useCommandKey(togglePalette);
-  const compact = useCompactHeader();
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const system = useSystemInfo();
   const regionName = system?.region?.short_name ?? '전주시';
   // 고정 머리의 실제 높이를 --shell-header-h로 알려 아래에 붙는 막대(지역 시뮬 요약)가 머리 뒤에 숨지 않게 한다(사용성 검토 F5)
@@ -117,7 +108,7 @@ export function Layout() {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  return <div className="app-shell">
+  return <div className={`app-shell${collapsed ? ' nav-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content">본문으로 건너뛰기</a>
     <aside className={`sidebar${open ? ' open' : ''}`}>
       <div className="brand"><span className="brand-mark" aria-hidden="true"><Leaf size={17} /></span><span><strong>Carbon Urban DSS</strong><small>{regionName} · 전국 도시 탄소 의사결정 지원</small></span></div>
@@ -125,14 +116,15 @@ export function Layout() {
       <nav aria-label="주요 메뉴">
         {navigation.map(({ group, items }) => <div key={group} className="nav-group" role="group" aria-label={group}>
           <span className="nav-group-label" aria-hidden="true">{group}</span>
-          {items.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setOpen(false)}><Icon size={18} aria-hidden="true" /><span>{label}</span></NavLink>)}
+          {items.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} title={collapsed ? label : undefined} onClick={() => setOpen(false)}><Icon size={18} aria-hidden="true" /><span>{label}</span></NavLink>)}
         </div>)}
       </nav>
       <SystemStatus />
+      <button type="button" className="sidebar-toggle" aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'} aria-expanded={!collapsed} title={collapsed ? '메뉴 펼치기' : '메뉴 접기'} data-testid="sidebar-toggle" onClick={toggleCollapsed}>{collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}<span>메뉴 접기</span></button>
     </aside>
     {open && <button className="backdrop" aria-label="메뉴 닫기" onClick={() => setOpen(false)} />}
     <main className="main-shell" id="main-content" tabIndex={-1} ref={main}>
-      <header className={`shell-header${compact ? ' compact' : ''}`} ref={header}>
+      <header className="shell-header" ref={header}>
         <div className="mobile-top"><button className="menu-button" aria-label="메뉴 열기" onClick={() => setOpen(true)}><Menu size={20} /></button><strong>Carbon Urban DSS</strong></div>
         <div className="shell-scope"><TitleBlock /><AnalysisScopeBar /></div>
         {/* 둘째 줄: 보는 순서 + 빠른 이동·화면 설정 (첫 줄이 넘쳐 단추만 따로 내려가지 않게 같은 줄에 둔다) */}

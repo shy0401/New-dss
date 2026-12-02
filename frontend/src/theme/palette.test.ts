@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import css from '../styles/tokens.css?raw';
-import { GAIN_RAMP, LOAD_RAMP, SEQ_RAMP, TOKENS, USE_GROUP_COLOR, ZONE_GROUP_COLOR, zoneToken } from './palette';
+import themesCss from '../styles/themes.css?raw';
+import { CHART_DARK, DARK_TOKENS, GAIN_RAMP, LOAD_RAMP, SEQ_RAMP, TOKENS, USE_GROUP_COLOR, ZONE_GROUP_COLOR, zoneToken } from './palette';
 
 const cssTokens = Object.fromEntries([...css.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{3,8})\b/g)].map((m) => [m[1], m[2].toUpperCase()]));
 
@@ -66,5 +67,38 @@ describe('palette.ts ↔ tokens.css', () => {
     expect(zoneToken('미지정')).toBeNull();
     expect(ZONE_GROUP_COLOR.UNKNOWN).toBeNull();
     expect(USE_GROUP_COLOR.UNKNOWN).toBeNull();
+  });
+});
+
+describe('어두운 테마 (DARK_TOKENS ↔ themes.css)', () => {
+  const block = themesCss.slice(themesCss.indexOf(':root[data-theme="dark"] {'), themesCss.indexOf('}', themesCss.indexOf(':root[data-theme="dark"] {')));
+  const dark = Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2].toUpperCase()]));
+  const D = DARK_TOKENS;
+
+  it('색 토큰의 키와 값이 두 파일에서 같고, 밝은 테마에 있는 키만 덮는다', () => {
+    expect(Object.fromEntries(Object.entries(D).map(([k, v]) => [k, v.toUpperCase()]))).toEqual(dark);
+    for (const key of Object.keys(D)) expect(TOKENS).toHaveProperty(key);
+  });
+
+  it('글자 대비 4.5:1 — 본문 · 보조 · 캡션 글자가 바탕 · 패널 · 표 머리 · 결측 바탕 위에서', () => {
+    for (const ink of [D.ink, D['ink-2'], D['ink-3'], D.primary]) {
+      for (const bg of [D.canvas, D.surface, D['surface-sunk'], D['prov-missing-bg']]) expect(contrast(ink, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const kind of ['observed', 'computed', 'estimated', 'scenario', 'missing'] as const) expect(contrast(D[`prov-${kind}`], D[`prov-${kind}-bg`])).toBeGreaterThanOrEqual(4.5);
+    for (const [fg, bg] of [['danger', 'danger-bg'], ['warning', 'warning-bg'], ['success', 'success-bg'], ['info', 'info-bg']] as const) expect(contrast(D[fg], D[bg])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(D['nav-ink'], D['nav-bg'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(D['nav-ink-2'], D['nav-bg'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(D['nav-ink'], D['nav-active'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(D['on-primary'], D.primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('그림 색 표(CHART_DARK)는 밝은 테마 색을 어두운 패널 위에서 3:1 이상 보이는 색으로 옮긴다(바탕 · 격자선 제외)', () => {
+    const ground = new Set<string>([D.surface, D.canvas, D['surface-sunk'], D.line, D['line-strong'], D.hatch, D['prov-missing-bg']]);
+    for (const [light, to] of Object.entries(CHART_DARK)) {
+      expect(light).toMatch(/^#[0-9A-F]{6}$/);
+      if (!ground.has(to)) expect(contrast(to, D.surface)).toBeGreaterThanOrEqual(3);
+    }
+    expect(CHART_DARK[TOKENS.ink]).toBe(D.ink);
+    expect(CHART_DARK[TOKENS.surface]).toBe(D.surface);
   });
 });

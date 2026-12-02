@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TOKENS } from '../theme/palette';
-import { lineSeries, missingRuns, monthsOf } from './chartTheme';
+import { DARK_TOKENS, TOKENS } from '../theme/palette';
+import { baseChart, chartDefaults, lineSeries, missingRuns, monthsOf, themedOption } from './chartTheme';
 
 describe('chart rules', () => {
   it('결측 월은 0이 아니라 null로 남기고 선을 잇지 않는다', () => {
@@ -19,5 +19,26 @@ describe('chart rules', () => {
     expect(lineSeries('a', [], TOKENS.ink).lineStyle.type).toBe('solid');
     expect(lineSeries('b', [], TOKENS.ink, 'estimated').lineStyle.type).toEqual([4, 3]);
     expect(lineSeries('c', [], TOKENS.ink, 'scenario').lineStyle.type).toEqual([1, 3]);
+  });
+});
+
+describe('themedOption (화면 테마에 맞춘 그림)', () => {
+  it('밝은 테마에서는 옵션을 그대로 돌려준다', () => {
+    const option = baseChart();
+    expect(themedOption(option, 'light')).toBe(option);
+    expect(chartDefaults('light')).toBeUndefined();
+  });
+
+  it('어두운 테마에서는 바탕·글자·선·계열 색만 바꾸고, 값·null·함수·자료의 색은 그대로 둔다', () => {
+    const formatter = (v: number) => `${v}`;
+    const option = baseChart({ series: [{ ...lineSeries('전력', [1, null, 3], TOKENS['series-electricity']), itemStyle: { color: TOKENS['zone-r2'] } }], yAxis: { axisLabel: { color: TOKENS['ink-3'], formatter } } });
+    const dark = themedOption(option, 'dark') as { textStyle: { color: string }; series: Array<{ data: unknown[]; lineStyle: { color: string; width: number }; itemStyle: { color: string } }>; yAxis: { axisLabel: { color: string; formatter: unknown } } };
+    expect(dark.textStyle.color).toBe(DARK_TOKENS['ink-2']);
+    expect(dark.series[0].lineStyle).toMatchObject({ color: DARK_TOKENS.primary, width: 1.5 });
+    expect(dark.series[0].data).toEqual([1, null, 3]);   // 결측은 0이 되지 않는다
+    expect(dark.series[0].itemStyle.color).toBe(TOKENS['zone-r2']);   // 용도지역 색은 자료의 색
+    expect(dark.yAxis.axisLabel).toMatchObject({ color: DARK_TOKENS['ink-3'], formatter });
+    expect((option.textStyle as { color: string }).color).toBe(TOKENS['ink-2']);   // 원래 옵션은 바뀌지 않는다
+    expect(chartDefaults('dark')).toMatchObject({ textStyle: { color: DARK_TOKENS['ink-2'] } });
   });
 });

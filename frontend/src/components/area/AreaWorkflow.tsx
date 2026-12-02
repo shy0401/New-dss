@@ -9,7 +9,7 @@
  */
 import { ListChecks, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { BASELINE_MODE_LABEL, benchmarkPosition, EFFORT_BASIS_LABEL, NO_MEASURES, toTonnes, type AreaAnalysis, type Benchmark, type EffortResult, type EffortTarget, type MeasureLink, type MeasuresState, type OnsitePlan } from '../../lib/area';
+import { areaLabelText, BASELINE_MODE_LABEL, benchmarkPosition, EFFORT_BASIS_LABEL, NO_MEASURES, toTonnes, type AreaAnalysis, type Benchmark, type EffortResult, type EffortTarget, type MeasureLink, type MeasuresState, type OnsitePlan } from '../../lib/area';
 import { formatMetric } from '../../lib/format';
 import { Note } from '../Fold';
 
@@ -52,7 +52,7 @@ export function AreaSummaryBar({ analysis, running, bench }: { analysis: AreaAna
       <ol>{AREA_STEPS.map((s, i) => <li key={s.id}><a href={`#${s.id}`} onClick={(event) => { event.preventDefault(); go(s.id); }}><b aria-hidden="true">{i + 1}</b>{s.label}</a></li>)}</ol>
     </nav>
     <dl className="area-kpis" aria-live="polite">
-      <Kpi label="구역" value={analysis?.history.area.label ?? '구역을 고르세요'} sub={running ? '계산 중…' : analysis ? `${analysis.history.years[0]}~${analysis.history.years[analysis.history.years.length - 1]}` : undefined} />
+      <Kpi label="구역" value={analysis ? areaLabelText(analysis.history.area.label) : '구역을 고르세요'} sub={running ? '계산 중…' : analysis ? `${analysis.history.years[0]}~${analysis.history.years[analysis.history.years.length - 1]}` : undefined} />
       {ok && e ? <>
         <Kpi label="기준 배출" value={t1(e.baseline_kgco2eq)} sub={`${e.baseline_year}년 ${BASELINE_MODE_LABEL[e.baseline_mode ?? 'OBSERVED']} · ${e.basis === 'kcsm' ? '건물 전체(탄소공간지도)' : e.basis === 'buildings' ? '건물 전체' : '공동주택'}${e.fallback_from ? '(자동 전환)' : ''}`} />
         <Kpi label="계획 반영 (대책 없음)" value={t1(e.bau_kgco2eq)} sub={`목표 ${formatMetric(e.target_pct, '%')} 감축선 ${t1(e.target_kgco2eq)}`} />

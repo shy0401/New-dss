@@ -21,6 +21,6 @@ export function SystemStatus() {
       <span><strong>{system.offline_mode ? '오프라인 데모' : '온라인 수집'}</strong><small>{system.offline_mode ? '검증된 로컬 스냅샷' : '외부 API 수집 가능'}</small></span>
     </button>
     {error && <p role="alert" className="sidebar-error">{error}</p>}
-    <p className="sidebar-version">버전 {system.version}<br />기준연도 {system.baseline_year}</p>
+    <p className="sidebar-version tech-only">버전 {system.version}<br />기준연도 {system.baseline_year}</p>
   </div>;
 }

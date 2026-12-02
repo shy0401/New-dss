@@ -30,7 +30,7 @@ const out = path.resolve('data/deployment');
     await page.getByRole('button',{name:'보고서 작성',exact:true}).click();
     await page.locator('.report-paper').waitFor(); checks.push('public_report_saved');
     const [download] = await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'문서 내려받기'}).click()]);
-    await download.saveAs(path.join(out,'public-report.md')); assert(fs.readFileSync(path.join(out,'public-report.md'),'utf8').includes('근거 SHA256')); checks.push('public_report_download');
+    await download.saveAs(path.join(out,'public-report.md')); assert(fs.readFileSync(path.join(out,'public-report.md'),'utf8').includes('보고서 번호')); checks.push('public_report_download');
     await page.screenshot({path:path.join(out,'public-report.png'),fullPage:true});
     const ai = await context.request.post(base+'/api/reports',{data:{year:2025,use_local_model:true},timeout:120000});
     assert.equal(ai.status(),201); assert.equal((await ai.json()).summary.mode,'LOCAL_SLM'); checks.push('public_local_ai');

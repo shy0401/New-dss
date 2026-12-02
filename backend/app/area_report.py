@@ -498,6 +498,20 @@ footer{margin-top:28px;font-size:11.5px;color:var(--muted);word-break:break-all}
 """
 
 
+# 보고서에 적는 재현 정보(기준 문서 6절, 2026-12-02): 근거 SHA-256과 내부 코드는 저장 기록(스냅숏)에만 남기고,
+# 읽는 사람에게는 화면과 같은 짧은 보고서 번호(ID 앞 8자)와 작성 방식의 우리말 이름을 적는다.
+MODE_LABEL = {"TEMPLATE": "검증된 서식 문장", "LOCAL_SLM_NARRATIVE": "로컬 AI 문장 (숫자 검증 통과)", "TEMPLATE_FALLBACK": "로컬 AI 문장 불채택 → 검증된 서식"}
+
+
+def report_number(s: dict[str, Any]) -> str:
+    return str(s.get("id") or "")[:8]
+
+
+def mode_label(s: dict[str, Any]) -> str:
+    mode = str((s.get("summary") or {}).get("mode") or "")
+    return MODE_LABEL.get(mode, "검증된 서식 문장" if mode.startswith("TEMPLATE") else mode)
+
+
 def area_html(s: dict[str, Any]) -> str:
     """Printable report (browser → PDF). Same snapshot as the Markdown: every sentence is an engine fact, every table an engine value."""
     from html import escape
@@ -636,7 +650,7 @@ def area_html(s: dict[str, Any]) -> str:
     limits = [h.get("factor_basis", ""), "관측이 없는 연도는 0이 아니라 자료 없음입니다. 행정동 통계는 격자·반경에 배분하지 않았습니다.",
               "운영 단계 1차 추정이며 법적 적합성이나 넷제로 달성을 판정하지 않습니다.", additionality_note(s)] + list((s.get("effort") or {}).get("assumptions") or [])
     parts.append("<h2>7. 자료 범위와 한계</h2><ul>" + "".join(f"<li>{escape(t)}</li>" for t in rest + [x for x in limits if x]) + "</ul>")
-    parts.append(f"<footer>재현 정보 · 근거 SHA256 {escape(s['evidence_hash'])} · 작성 방식 {escape(s['summary']['mode'])} — {escape(s['summary']['validation'])}"
+    parts.append(f"<footer>재현 정보 · 보고서 번호 {escape(report_number(s))} · 작성 방식 {escape(mode_label(s))} — {escape(s['summary']['validation'])}"
                  f" · 구역 선정 {escape(s['area'].get('method') or '')}</footer></main></body></html>")
     return "".join(parts)
 
@@ -727,7 +741,7 @@ def area_markdown(s: dict[str, Any]) -> str:
                   ("목표를 채웁니다." if rec["met"] else f"필요 감축량의 {rec['share_pct']:,.1f}%입니다.") + " 태양광은 남는 양을 10 kW 단위로 올려 채우되 계획 지붕 한도(건축면적 × 60% ÷ 10 m²/kW)까지만 세고, 넘는 몫은 남는 양으로 따로 적습니다(기준 문서 5.15)."]
     if s.get("effort") and s["effort"].get("available"):
         lines += ["## 감축 노력 계산의 가정"] + [f"- {a}" for a in s["effort"]["assumptions"]]
-    lines += ["## 재현 정보", f"근거 SHA256: {s['evidence_hash']}", f"작성 방식: {s['summary']['mode']} — {s['summary']['validation']}"]
+    lines += ["## 재현 정보", f"보고서 번호: {report_number(s)}", f"작성 방식: {mode_label(s)} — {s['summary']['validation']}"]
     return "\n\n".join(lines) + "\n"
 
 

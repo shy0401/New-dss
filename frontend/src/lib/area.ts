@@ -474,6 +474,11 @@ export function benchmarkPosition(bench: Benchmark | null | undefined, year: num
 
 /** kgCO2eq → tCO2eq, kept null when the engine gave nothing. */
 export const toTonnes = (kg: number | null | undefined) => (kg === null || kg === undefined ? null : kg / 1000);
+/** 구역 이름에서 격자 ID(cell_x_y)를 뺀다: "500m 격자 cell_968500_1762000" → "500m 격자". 이름이 ID뿐이면 "선택한 격자". */
+export function areaLabelText(label: string | null | undefined): string {
+  const text = (label ?? '').replace(/\s*cell_\d+_\d+/g, '').replace(/\s{2,}/g, ' ').trim();
+  return text || '선택한 격자';
+}
 
 export interface AreaFact { id: string; text: string; numbers?: number[] }
 

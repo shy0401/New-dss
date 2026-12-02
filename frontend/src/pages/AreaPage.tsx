@@ -21,7 +21,7 @@ import { useApi } from '../hooks/useApi';
 import { useSystemInfo } from '../hooks/useSystemInfo';
 import { slowLoadText, useElapsed } from '../hooks/useElapsed';
 import { api } from '../lib/api';
-import { at, BASELINE_MODE_LABEL, buildSpec, EFFORT_BASIS_LABEL, effortHeadline, eventYears, measuresBody, MODE_LABEL, NO_MEASURES, planBody, pvNote, QUICK_BLOCKS, REPORT_MODE_LABEL, usesBody, type AreaAnalysis, type AreaMode, type AreaOptions, type AreaReport, type AreaSpec, type BeforeAfter, type Benchmark, type EffortBasis, type EffortResult, type MeasuresState, type PlanEvaluation, type PlanState, type PlanUse } from '../lib/area';
+import { areaLabelText, at, BASELINE_MODE_LABEL, buildSpec, EFFORT_BASIS_LABEL, effortHeadline, eventYears, measuresBody, MODE_LABEL, NO_MEASURES, planBody, pvNote, QUICK_BLOCKS, REPORT_MODE_LABEL, usesBody, type AreaAnalysis, type AreaMode, type AreaOptions, type AreaReport, type AreaSpec, type BeforeAfter, type Benchmark, type EffortBasis, type EffortResult, type MeasuresState, type PlanEvaluation, type PlanState, type PlanUse } from '../lib/area';
 import { formatDate, formatMetric } from '../lib/format';
 import { AREA_MAX_USES, signed, TEAM_USES, type TeamAreaItem, type TeamUse } from '../lib/teamModel';
 
@@ -218,7 +218,7 @@ export function AreaPage() {
         {mode === 'zone' && <label className="area-select"><span>용도지역 (주 용도 격자 묶음)</span><select value={category} onChange={(e) => { setCategory(e.target.value); void run({ type: 'zone', category: e.target.value }); }}>{o.zones.map((z) => <option key={z.category} value={z.category}>{z.label} · 격자 {z.grids}개</option>)}</select></label>}
         {mode === 'circle' && <><label className="area-select narrow"><span>반경</span><div className="with-unit"><input type="number" min={100} max={5000} step={100} value={radius} onChange={(e) => setRadius(Number(e.target.value))} /><em>m</em></div></label><p className="area-hint">{center ? `중심 ${center[1].toFixed(4)}, ${center[0].toFixed(4)} — 지도를 다시 누르면 옮깁니다.` : '지도에서 개발 예정지 중심을 누르세요.'}</p></>}
         {mode === 'polygon' && <><p className="area-hint">지도를 눌러 꼭짓점을 찍습니다 ({vertices.length}개).</p><button className="button small" onClick={() => setVertices((v) => v.slice(0, -1))} disabled={!vertices.length}><Undo2 size={14} />마지막 점 취소</button><button className="button small" onClick={() => setVertices([])} disabled={!vertices.length}><RotateCcw size={14} />지우기</button><button className="button small primary" onClick={() => void run(specFor('polygon'))} disabled={vertices.length < 3}>구역 확정·분석</button></>}
-        {mode === 'grid' && <p className="area-hint">예비 선정 격자 <code>{o.default_grid}</code> (500m).</p>}
+        {mode === 'grid' && <p className="area-hint">예비 선정 격자 (500m)<code className="grid-id"> {o.default_grid}</code></p>}
         <label className="area-select narrow"><span>시작 연도</span><select value={fromYear} onChange={(e) => setFromYear(Number(e.target.value))}>{yearChoiceList.map(yearOption)}</select></label>
         <label className="area-select narrow"><span>끝 연도</span><select value={toYear} onChange={(e) => setToYear(Number(e.target.value))}>{yearChoiceList.map(yearOption)}</select></label>
         {running && <span className="area-running" role="status"><span className="spinner" aria-hidden="true" />계산 중{elapsed >= 8 ? ` ${elapsed}초` : ''}</span>}
@@ -259,10 +259,10 @@ export function AreaPage() {
 
       <div className="section-label" id="area-step-report"><h2>보고서</h2><span>계산 엔진의 근거 문장으로 작성하고, 로컬 AI 문장은 숫자 검증을 통과할 때만 씁니다. 용도 줄이 있으면 변화 예측 절이 들어갑니다</span></div>
       <ReportPanel region={region} request={() => ({ area: lastSpec.current, region, from_year: fromYear, to_year: toYear, event_year: eventYear, window: windowSize, plan: planBody(plan), target_pct: target, pv_yield_kwh_per_kw: pvYield && Number(pvYield) > 0 ? Number(pvYield) : null, effort_basis: effortBasis, measures: measuresBody(measures),
-        uses_new: usesBody(plan.uses_new), uses_removed: usesBody(plan.uses_removed), years_after: plan.years_after })} label={analysis.history.area.label} />
+        uses_new: usesBody(plan.uses_new), uses_removed: usesBody(plan.uses_removed), years_after: plan.years_after })} label={areaLabelText(analysis.history.area.label)} />
 
       <Fold title="근거 자료" hint="과거와 현재 · 개발 전후 · 기상 · 인구 · 대장 · 건물 전체 에너지" flat={false} id="area-evidence" testId="area-evidence">
-      <div className="section-label"><h2>과거와 현재</h2><span>{analysis.history.years[0]}~{analysis.history.years[analysis.history.years.length - 1]} · {analysis.history.area.label}</span></div>
+      <div className="section-label"><h2>과거와 현재</h2><span>{analysis.history.years[0]}~{analysis.history.years[analysis.history.years.length - 1]} · {areaLabelText(analysis.history.area.label)}</span></div>
       <div className="content-grid two-up area-charts">
         <section className="panel"><div className="panel-title"><h3>연도별 전력 사용량</h3><div className="badge-row"><ProvenanceBadge kind="observed" detail="12개월 완전 지번" /><ProvenanceBadge kind="estimated" /></div></div><ElectricityChart history={analysis.history} eventYear={activeEvent} /><Note><p className="muted">막대는 12개월이 모두 관측된 단지만 더한 값을 단지 준공 시기별로 나눈 것입니다. 점선은 그 해까지 준공된 단지 연면적 × {analysis.history.region_label ?? '전주'} 관측 원단위로 낸 추정입니다. 전력은 모든 연도를 K-apt 관리비 전력 한 출처로 셉니다(건축HUB 계측값은 같은 단지에서 K-apt보다 커서, 섞으면 사용량이 늘어난 것처럼 보입니다). 건축HUB 값은 아래 '건물 전체 에너지'에 따로 둡니다.</p></Note></section>
         <section className="panel"><div className="panel-title"><h3>개발 이력 (사용승인 세대)</h3><ProvenanceBadge kind="computed" detail="K-apt 사용승인일" /></div><DevelopmentChart history={analysis.history} eventYear={activeEvent} /><Note><p className="muted">호박색 막대가 전후 비교에 쓰는 개발 연도입니다. 막대를 누르거나 마우스를 올리면 단지명이 보입니다.</p></Note></section>
@@ -318,7 +318,7 @@ function YearPanel({ analysis, year, setYear, playing, setPlaying, eventYear }: 
   const elec = e?.electricity;
   const collected = h.coverage.energy_years.length > 0;
   return <section className="panel area-year" aria-label="연도별 상태">
-    <div className="panel-title"><h3>{h.area.label}</h3><small>{h.area.method}</small></div>
+    <div className="panel-title"><h3 title={h.area.label}>{areaLabelText(h.area.label)}</h3><small>{h.area.method}</small></div>
     {h.area.warnings?.map((w) => <p key={w} className="status-tag warn area-warning" role="note">{w}</p>)}
     <div className="area-slider">
       <button className="button small" onClick={() => { if (!playing && year >= last) setYear(first); setPlaying(!playing); }} aria-label={playing ? '재생 멈춤' : '연도 재생'}>{playing ? <Pause size={14} /> : <Play size={14} />}{playing ? '멈춤' : '재생'}</button>
@@ -396,7 +396,7 @@ export function EstimatesPanel({ analysis }: { analysis: AreaAnalysis }) {
     </table></div>}
     {population.length > 0 && <p className="area-estimate-note">{population.map((v) => `${v.year}년 행정동 인구 추정 ${formatMetric(v.population, '명')}${v.households !== null ? `, 가구 ${formatMetric(v.households)}` : ''}${v.trend_years?.length ? ` (${v.trend_years[0]}~${v.trend_years[v.trend_years.length - 1]}년 추세)` : ''}`).join(' · ')}</p>}
     <p className="muted">추정값은 관측 합계에 더하지 않고 나란히 둡니다. 2015~2019년 건물 전체 전력은 건축HUB가 제공하지 않아, 2021년에 계측된 지번 중 그해 있던 건물(건축물대장 사용승인)의 2021년 사용량에 공동주택 같은 단지끼리의 사용량 지수를 곱해 되돌렸습니다(관측 해 시험: 1년 떨어진 해 칸별 오차 합 7%, 3년 21%, 더 먼 해는 더 클 수 있음). 2020년 이후는 첫·마지막 계측 사이 3개월 이하로 빈 달만 같은 지번의 앞뒤 해로 채웠습니다. 방법과 시험 결과는 사용 방법 → 데이터 기준 4.1절에 있습니다.</p>
-    {est.created_at && <p className="muted" data-testid="area-estimates-asof">추정 계산 {est.created_at.slice(0, 10)}{est.rule_version ? ` · 규칙 ${est.rule_version}` : ''} · 그 뒤에 받은 자료는 추정을 다시 계산해야(<code>estimate-gaps</code>) 반영됩니다.</p>}
+    {est.created_at && <p className="muted" data-testid="area-estimates-asof">추정 계산 {est.created_at.slice(0, 10)}{est.rule_version ? <span className="tech-only"> · 규칙 {est.rule_version}</span> : null} · 그 뒤에 받은 자료는 추정을 다시 계산해야(<code>estimate-gaps</code>) 반영됩니다.</p>}
   </section>;
 }
 
@@ -677,7 +677,7 @@ function ReportPanel({ request, label, region = null }: { request: () => Record<
       {s.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
       {s.violations.length > 0 && <details><summary>불채택 사유 {s.violations.length}건</summary><ul>{s.violations.map((v) => <li key={v}>{v}</li>)}</ul>{s.rejected && <blockquote>{s.rejected}</blockquote>}</details>}
       {s.mode === 'LOCAL_SLM_NARRATIVE' && <details><summary>근거 문장 {report.facts.length}개</summary><ul>{report.facts.map((f) => <li key={f.id}>{f.text}</li>)}</ul></details>}
-      <footer><small>검증: {s.validation} · 근거 SHA256 <code>{report.evidence_hash.slice(0, 16)}…</code></small><span className="badge-row"><a className="button small primary" href={`/api/area-reports/${report.id}/html`} target="_blank" rel="noopener"><Printer size={14} />인쇄·PDF용 보기</a><a className="button small" href={`/api/area-reports/${report.id}/markdown`}><Download size={14} />마크다운 내려받기</a></span></footer>
+      <footer><small>검증: {s.validation}</small><span className="badge-row"><a className="button small primary" href={`/api/area-reports/${report.id}/html`} target="_blank" rel="noopener"><Printer size={14} />인쇄·PDF용 보기</a><a className="button small" href={`/api/area-reports/${report.id}/markdown`}><Download size={14} />마크다운 내려받기</a></span></footer>
     </article>}
     {recent.data && recent.data.length > 0 && <div className="area-report-recent"><h4>최근 지역 보고서</h4><ul>{recent.data.slice(0, 6).map((r) => <li key={r.id}><button className="button ghost small" onClick={() => void open(r.id)}>{r.title}</button><small>{formatDate(r.created_at)} · {REPORT_MODE_LABEL[r.mode as AreaReport['summary']['mode']] ?? r.mode}</small> <DeleteButton path={`/area-reports/${r.id}`} what="이 지역 보고서" onDeleted={() => { if (report?.id === r.id) setReport(null); void recent.reload(); }} /></li>)}</ul></div>}
   </section>;

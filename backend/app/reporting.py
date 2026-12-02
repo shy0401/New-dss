@@ -509,7 +509,7 @@ def report_markdown(s):
     lines=['# '+s['title'],f'{place} · 기준연도 {s["year"]} · 작성 {str(s["created_at"])[:16].replace("T"," ")}']
     for n,(heading,body) in enumerate(sections,1):
         lines.append(f'## {n}. {heading}');lines+=body
-    lines.append(f'보고서 번호 {s.get("id","")} · 수치는 계산 엔진이 생성하며 로컬 AI는 검증된 근거 문장을 고르는 데만 쓰입니다. 작성 뒤의 수집·설정 변경은 이 보고서를 바꾸지 않습니다.')
+    lines.append(f'보고서 번호 {str(s.get("id") or "")[:8]} · 수치는 계산 엔진이 생성하며 로컬 AI는 검증된 근거 문장을 고르는 데만 쓰입니다. 작성 뒤의 수집·설정 변경은 이 보고서를 바꾸지 않습니다.')
     return '\n\n'.join(lines)+'\n'
 
 class ReportInput(BaseModel):
