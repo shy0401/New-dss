@@ -42,6 +42,10 @@
   --prov-missing: #A1B2BF;   --prov-missing-bg: #212A33;
   --hatch: #3A4753;
 
+  /* 계획안 · 에너지원 선과 띠: 어두운 바탕에서 보이는 같은 색상의 밝은 단계(그림의 CHART_DARK와 같은 값) */
+  --plan-a: #25C7B5; --plan-b: #F2C879; --plan-c: #A99BE0;
+  --series-electricity: #25C7B5; --series-gas: #E0935A;
+
   --shadow-popover: 0 8px 28px rgba(0, 0, 0, .55);
   --scrim: rgba(0, 0, 0, .6);
 }

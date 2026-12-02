@@ -24,20 +24,30 @@
 .report-export { display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin: var(--sp-4) 0; }
 .report-export > span { margin-right: auto; }
 
-.report-paper { max-width: 980px; padding: 48px 56px; border: 1px solid var(--line-strong); border-radius: var(--r-map); background: var(--surface); color: var(--ink); }
+.report-paper { max-width: 980px; padding: var(--sp-5) var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); color: var(--ink); }
 .report-kicker { font-size: var(--fs-caption); color: var(--ink-2); }
-.report-paper h1 { margin: var(--sp-1) 0; font-size: 24px; font-weight: 600; line-height: 1.35; }
+.report-paper h1 { margin: 2px 0; font-size: 22px; font-weight: 600; line-height: 1.35; }
 .report-subtitle { color: var(--ink-2); }
-.report-title-block { display: grid; grid-template-columns: repeat(6, minmax(0, auto)); margin: var(--sp-4) 0 var(--sp-5); border: 1px solid var(--ink); border-radius: var(--r-map); }
+.report-title-block { display: grid; grid-template-columns: repeat(6, minmax(0, auto)); margin: var(--sp-3) 0 var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-map); }
 .report-title-block > div { min-width: 0; padding: 6px var(--sp-3); border-left: 1px solid var(--line-strong); }
 .report-title-block > div:first-child, .report-title-block > .tb-hash { border-left: 0; }
 .report-title-block .tb-hash { grid-column: 1 / -1; border-top: 1px solid var(--ink); }
 .report-title-block dt { font-size: var(--fs-caption); color: var(--ink-3); }
 .report-title-block dd { margin: 0; font-size: var(--fs-label); font-weight: 500; overflow-wrap: anywhere; }
 .report-title-block code { font-family: var(--mono); font-size: var(--fs-caption); }
-.report-section + .report-section { margin-top: var(--sp-5); }
-.report-paper h2 { margin-bottom: var(--sp-2); padding-bottom: var(--sp-1); border-bottom: 1px solid var(--line-strong); font-size: var(--fs-panel); }
-.report-paper p { font-size: var(--fs-body); line-height: 1.8; overflow-wrap: anywhere; }
+.report-section + .report-section { margin-top: var(--sp-4); }
+.report-section { scroll-margin-top: calc(var(--shell-header-h, 96px) + 52px); }
+.report-paper h2 { margin-bottom: var(--sp-2); padding: 0 0 var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--primary); font-size: var(--fs-panel); }
+.report-paper p { font-size: var(--fs-body); line-height: 1.7; overflow-wrap: anywhere; }
+/* 보고서 안 길잡이: 절 이름 알약 한 줄. 내려 읽는 동안 머리 아래에 붙는다(화면 전용, 인쇄에는 없음) */
+.report-nav { position: sticky; top: var(--shell-header-h, 96px); z-index: 5; max-width: 980px; margin: 0 0 var(--sp-2); padding: var(--sp-2) 0; background: var(--canvas); }
+.report-nav .section-nav { margin: 0; }
+/* 접어 둔 표(계획 입력 · 수단별 값 · 출처): 화면에서는 한 줄, 인쇄 · 상세 보기에서는 펼쳐진다 */
+.report-paper .fold { margin-top: var(--sp-2); background: transparent; }
+.report-paper .fold > summary { min-height: 34px; }
+.report-paper .fold-body { padding: var(--sp-3); }
+.report-paper .fold-body > .report-subsection { margin-top: 0; }
+.report-builder .note { margin: 0 0 var(--sp-2); }
 .report-paper p + p { margin-top: var(--sp-2); }
 .report-table table { min-width: 0; }
 .report-table td, .report-table th { white-space: normal; }
@@ -55,7 +65,7 @@
 @media (max-width: 760px) {
   .scenario-picker { grid-template-columns: 1fr; }
   .report-actions { flex-direction: column; align-items: stretch; }
-  .report-paper { padding: var(--sp-5) var(--sp-4); }
+  .report-paper { padding: var(--sp-4) var(--sp-3); }
   .report-paper h1 { font-size: var(--fs-title); }
   .report-title-block { grid-template-columns: 1fr 1fr; }
   .report-title-block > div { border-left: 0; border-top: 1px solid var(--line-strong); }
@@ -67,7 +77,11 @@
 @media print {
   @page { size: A4 portrait; margin: 18mm; }
   html, body, .app-shell, .main-shell { background: var(--surface) !important; }
-  .no-print, .report-export { display: none !important; }
+  .no-print, .report-export, .report-nav { display: none !important; }
+  .plan-card { background: var(--surface) !important; }
+  .report-paper .fold { border: 0; }
+  .report-paper .fold > summary { display: none; }
+  .report-paper .fold-body { padding: 0; }
   .reports-page { padding: 0 !important; }
   .report-paper { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; }
   .report-paper h2 { break-after: avoid; }
@@ -102,13 +116,26 @@
 .plan-rows { display: grid; gap: var(--sp-3); margin: var(--sp-3) 0; }
 .plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--sp-3); align-items: start; }
 .plan-row.no-figure { grid-template-columns: minmax(0, 1fr); }
+/* 3D 그림이 없는 계획안: 핵심 수치를 한 줄 띠로(큰 수치 하나 + 작은 수치 셋) */
+.plan-row.no-figure .plan-card { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(3, minmax(0, 1fr)); column-gap: var(--sp-4); row-gap: 2px; align-items: start; }
+.plan-row.no-figure .plan-card-label, .plan-row.no-figure .plan-card-size { grid-column: 1 / -1; }
+.plan-row.no-figure .plan-card-main, .plan-row.no-figure .plan-card-row { margin-top: var(--sp-2) !important; padding-top: 0; border-top: 0; }
+.plan-row.no-figure .plan-card-row { display: block; padding-left: var(--sp-4); border-left: 1px solid var(--line); }
+.plan-row.no-figure .plan-card-row strong { display: block; margin-top: 2px; font-size: var(--fs-panel); text-align: left; }
+.plan-row.no-figure .plan-card-row strong.legal { font-size: var(--fs-label); }
+.plan-row.no-figure .plan-card-row small { display: block; text-align: left; }
+@media (max-width: 760px) {
+  .plan-row.no-figure .plan-card { grid-template-columns: 1fr 1fr; }
+  .plan-row.no-figure .plan-card-main { grid-column: 1 / -1; }
+  .plan-row.no-figure .plan-card-row { padding-left: 0; border-left: 0; }
+}
 .plan-figure { margin: 0; border: 1px solid var(--line); border-top: 3px solid var(--plan-a); border-radius: var(--r-map); overflow: hidden; background: var(--surface); }
 .plan-figure.plan-b { border-top-color: var(--plan-b); }
 .plan-figure.plan-c { border-top-color: var(--plan-c); }
 .plan-figure img { display: block; width: 100%; height: auto; max-height: 360px; object-fit: cover; }
 .plan-figure figcaption { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-caption); color: var(--ink-2); }
 @media (max-width: 760px) { .plan-row { grid-template-columns: 1fr; } }
-.plan-card { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-strong); border-top: 4px solid var(--plan-a); border-radius: var(--r-map); background: var(--surface); }
+.plan-card { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-top: 3px solid var(--plan-a); border-radius: var(--r-control); background: var(--surface-sunk); }
 .plan-card.plan-b { border-top-color: var(--plan-b); }
 .plan-card.plan-c { border-top-color: var(--plan-c); }
 .plan-card p { margin: 0; font-size: var(--fs-label); line-height: 1.5; }
@@ -139,7 +166,7 @@
 .report-chart figcaption { margin-top: var(--sp-1); font-size: var(--fs-caption); color: var(--ink-3); }
 .zoning-summary.compact { margin-top: var(--sp-3); padding-top: 0; border-top: 0; }
 .zoning-summary.compact + .zoning-summary.compact { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
-.report-footer { display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-5); padding-top: var(--sp-3); border-top: 1px solid var(--line-strong); font-size: var(--fs-caption); color: var(--ink-3); }
+.report-footer { display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line-strong); font-size: var(--fs-caption); color: var(--ink-3); }
 @media print {
   .plan-row, .plan-card, .plan-figure, .report-chart, .report-footer, .reduction-ladder { break-inside: avoid; }
   .reduction-track, .reduction-bar { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -147,7 +174,7 @@
 }
 
 /* 감축 수단: 따로 본 값 표, 시공 단계 내재탄소(참고), 수단별 설명 (DESIGN 7절) */
-.report-subsection { margin-top: var(--sp-5); }
+.report-subsection { margin-top: var(--sp-4); }
 .report-subsection h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .report-table tbody th small { display: block; margin-top: 2px; font-weight: 400; color: var(--ink-3); font-size: var(--fs-caption, 12px); }
 .report-table tr.in-ladder th { color: var(--ink); font-weight: 600; }
@@ -160,4 +187,5 @@
 .measure-notes .measure-sources { display: block; color: var(--ink-3); font-size: var(--fs-caption, 12px); overflow-wrap: anywhere; }
 .measure-notes a { color: inherit; text-decoration: underline; }
 @media print { .measure-notes dl > div { break-inside: avoid; } }
-
+/* 접이식 안의 소제목은 접이식 머리와 같은 말이라 화면에서는 뺀다(인쇄에서는 머리 대신 소제목이 보인다) */
+@media screen { .report-paper .fold-body > .report-subsection > h3 { display: none; } }

@@ -54,7 +54,7 @@ export type TokenName = keyof typeof TOKENS;
 
 /**
  * 어두운 테마가 덮어쓰는 색. 값과 키는 src/styles/themes.css의 :root[data-theme="dark"]와 같아야 한다(palette.test.ts가 확인).
- * 지표 램프 · 용도지역 색은 자료의 색이라 여기에 없다(테마와 무관).
+ * 지표 램프 · 용도지역 색은 자료의 색이라 여기에 없다(테마와 무관). 계획안 · 에너지원 색은 같은 색상의 밝은 단계로 둔다.
  */
 export const DARK_TOKENS = {
   canvas: '#101419',
@@ -87,6 +87,9 @@ export const DARK_TOKENS = {
   'prov-scenario': '#B4C0D0', 'prov-scenario-bg': '#252E3A',
   'prov-missing': '#A1B2BF', 'prov-missing-bg': '#212A33',
   hatch: '#3A4753',
+
+  'plan-a': '#25C7B5', 'plan-b': '#F2C879', 'plan-c': '#A99BE0',
+  'series-electricity': '#25C7B5', 'series-gas': '#E0935A',
 } as const satisfies Partial<Record<TokenName, string>>;
 
 const d = DARK_TOKENS;
@@ -102,7 +105,7 @@ export const CHART_DARK: Readonly<Record<string, string>> = {
   [TOKENS.hatch]: d.hatch, [TOKENS['prov-missing-bg']]: d['prov-missing-bg'],
   [TOKENS.primary]: d.primary, [TOKENS.info]: d.info, [TOKENS['prov-estimated']]: d['prov-estimated'],
   [TOKENS.danger]: d.danger, [TOKENS.warning]: d.warning, [TOKENS.success]: d.success,
-  [TOKENS['series-gas']]: '#E0935A', [TOKENS['plan-b']]: '#F2C879', [TOKENS['plan-c']]: '#A99BE0', '#5E4BA0': '#A99BE0',
+  [TOKENS['series-gas']]: d['series-gas'], [TOKENS['plan-b']]: d['plan-b'], [TOKENS['plan-c']]: d['plan-c'], '#5E4BA0': d['plan-c'],
   [TOKENS['seq-3']]: '#5F7388', [TOKENS['seq-4']]: '#8DA0B5', [TOKENS['seq-5']]: '#C2CEDA',
   [TOKENS['gain-4']]: '#6CC08A',
 };

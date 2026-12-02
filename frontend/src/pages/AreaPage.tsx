@@ -664,6 +664,9 @@ function ReportPanel({ request, label, region = null }: { request: () => Record<
   };
   const open = async (id: string) => { setError(null); try { setReport(await api<AreaReport>(`/area-reports/${id}`)); } catch (reason) { setError(reason instanceof Error ? reason.message : '보고서를 열지 못했습니다.'); } };
   const s = report?.summary;
+  const keyRows = report?.key_results ?? [];
+  const keyFigures = keyRows.filter((k) => k.kind === 'figure');
+  const keyTexts = keyRows.filter((k) => k.kind !== 'figure');
   return <section className="panel area-report">
     <div className="area-report-form">
       <label className="area-select"><span>제목 (비우면 자동)</span><input type="text" maxLength={80} value={title} placeholder={`${label} 개발 영향·감축 검토`} onChange={(e) => setTitle(e.target.value)} /></label>
@@ -674,7 +677,14 @@ function ReportPanel({ request, label, region = null }: { request: () => Record<
     {report && s && <article className="area-report-body" data-testid="area-report">
       <header><h3>{report.title}</h3><div className="badge-row"><span className={`status-tag ${s.mode === 'TEMPLATE_FALLBACK' ? 'warn' : 'good'}`}>{REPORT_MODE_LABEL[s.mode]}</span><span className="muted">{formatDate(report.created_at)}</span></div></header>
       {s.reason && <p className="caveat">{s.reason}</p>}
-      {s.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+      {/* 핵심 결과를 수치 카드로 먼저(2026-12-03). 서식 보고서의 근거 문장은 그 아래에 접어 둔다. 카드 값이 없는 옛 응답은 문장을 그대로 보인다 */}
+      {keyRows.length > 0 && <div className="area-report-key" data-testid="area-report-key">
+        {keyFigures.length > 0 && <div className="key-tiles">{keyFigures.map((k) => <div key={k.label} className="key-tile"><span>{k.label}</span><b>{k.value}</b></div>)}</div>}
+        {keyTexts.length > 0 && <dl className="key-lines">{keyTexts.map((k) => <div key={k.label}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}</dl>}
+      </div>}
+      {keyRows.length > 0 && s.mode !== 'LOCAL_SLM_NARRATIVE'
+        ? <Fold title="근거 문장" figures={`${s.paragraphs.length}개 · 계산 엔진이 만든 문장`} hint="문장 보기" testId="area-report-sentences">{s.paragraphs.map((p, i) => <p key={i}>{p}</p>)}</Fold>
+        : s.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
       {s.violations.length > 0 && <details><summary>불채택 사유 {s.violations.length}건</summary><ul>{s.violations.map((v) => <li key={v}>{v}</li>)}</ul>{s.rejected && <blockquote>{s.rejected}</blockquote>}</details>}
       {s.mode === 'LOCAL_SLM_NARRATIVE' && <details><summary>근거 문장 {report.facts.length}개</summary><ul>{report.facts.map((f) => <li key={f.id}>{f.text}</li>)}</ul></details>}
       <footer><small>검증: {s.validation}</small><span className="badge-row"><a className="button small primary" href={`/api/area-reports/${report.id}/html`} target="_blank" rel="noopener"><Printer size={14} />인쇄·PDF용 보기</a><a className="button small" href={`/api/area-reports/${report.id}/markdown`}><Download size={14} />마크다운 내려받기</a></span></footer>

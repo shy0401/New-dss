@@ -498,6 +498,8 @@ export interface AreaReport {
   area: AreaHistory['area'];
   facts: AreaFact[];
   evidence_hash: string;
+  /** 먼저 읽는 몇 줄(서버 key_view). figure는 수치 하나라 카드로, text는 문장이라 줄로 놓는다. 옛 서버 응답에는 없다. */
+  key_results?: Array<{ label: string; value: string; kind: 'figure' | 'text' }>;
   summary: { mode: 'TEMPLATE' | 'LOCAL_SLM_NARRATIVE' | 'TEMPLATE_FALLBACK'; model: string | null; paragraphs: string[]; validation: string; violations: string[]; reason?: string; rejected?: string };
 }
 
