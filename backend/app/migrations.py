@@ -27,6 +27,21 @@ MIGRATIONS: list[tuple[str, list[str]]] = [
     ("2026102701_energy_sigungu_month_index", [
         "CREATE INDEX IF NOT EXISTS ix_energy_monthly_sgg_ym ON energy_monthly (sigungu_code, use_ym)",
     ]),
+    # 2026-12-03: 24M rows (12 GB on a hard disk, database held to 2 GB). The region-wide sums and counts of a year
+    # (dashboard, quality scores, area inputs) found their rows through ix_energy_monthly_sgg_ym but then read the heap
+    # for usage_kwh · energy_type · grid_id · source: minutes per query. With those columns in the index the planner
+    # answers them from the index alone (index-only scan). Built CONCURRENTLY on the PC beforehand (runner job d33);
+    # a fresh database builds it here once (docs/records/2026-12-03-energy-cover-index.md).
+    ("2026120301_energy_sigungu_month_cover_index", [
+        "CREATE INDEX IF NOT EXISTS ix_energy_monthly_sgg_ym_cover ON energy_monthly (sigungu_code, use_ym) "
+        "INCLUDE (energy_type, usage_kwh, grid_id, source)",
+    ]),
+    # 2026-12-03: JIT compilation on this PC made a 0.6 s query take 25 s (the loose index scan of regions.default_own_legal,
+    # measured both ways); the work here is disk-bound, not CPU-bound. Applied to the database on the PC with the same
+    # statement (job d32); here for a fresh database. SQLite (tests) does not run migrations.
+    ("2026120302_jit_off", [
+        "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET jit = off', current_database()); END $$",
+    ]),
 ]
 
 
