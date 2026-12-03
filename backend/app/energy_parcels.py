@@ -526,18 +526,8 @@ def _grid_energy_disk(key: tuple[int, Any]) -> Path | None:
 
 def _grid_energy_signal(db: Any) -> str | None:
     """The tables' row-change counters on PostgreSQL; None elsewhere (no disk copy is used then)."""
-    try:
-        if db.get_bind().dialect.name != "postgresql":
-            return None
-        rows = dict((r[0], r[1:]) for r in db.execute(text(
-            "SELECT relname, n_tup_ins, n_tup_upd, n_tup_del, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = ANY(:names)"),
-            {"names": list(GRID_ENERGY_TABLES)}))
-        if set(rows) != set(GRID_ENERGY_TABLES):
-            return None
-        return ";".join(name + ":" + ",".join(str(v) for v in rows[name]) for name in GRID_ENERGY_TABLES)
-    except Exception:  # noqa: BLE001 - not a real session / statistics not readable: no disk copy
-        db.rollback()
-        return None
+    from .data_stamp import table_stamp
+    return table_stamp(db, GRID_ENERGY_TABLES)
 
 
 def _grid_energy_load(db: Any, key: tuple[int, Any]) -> tuple[str | None, tuple[tuple[int, int], dict[str, dict[str, Any]]] | None]:
@@ -679,10 +669,10 @@ def _parcel_grid_signal(db: Any, key: Any) -> str | None:
     """What must be unchanged for a kept parcel map to be current: on PostgreSQL the table's row-change counters,
     elsewhere the row count of the asked cells. None: the table is not there."""
     try:
-        if db.get_bind().dialect.name == "postgresql":
-            row = db.execute(text("SELECT n_tup_ins, n_tup_upd, n_tup_del, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'parcel_grid'")).first()
-            if row is not None:
-                return "pg:" + ",".join(str(v) for v in row)
+        from .data_stamp import table_stamp
+        stamp = table_stamp(db, ("parcel_grid",))
+        if stamp is not None:
+            return "pg:" + stamp.split(":", 1)[1]
         if key is None:
             return "n:" + str(db.scalar(select(func.count()).select_from(ParcelGrid)) or 0)
         ids = sorted(key)
@@ -737,7 +727,9 @@ def _parcel_grid(db: Any, grid_ids: Any = None) -> dict[str, str]:
 
 
 REGISTER_AREA_TTL = 300.0  # seconds, the same five minutes as the area inputs (new register rows show up)
-_REGISTER_AREA_CACHE: dict[Any, tuple[float, dict[str, float]]] = {}
+# then kept while the register is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
+from .data_stamp import StampedMemo  # noqa: E402
+_REGISTER_AREA_CACHE = StampedMemo(("building_register",), REGISTER_AREA_TTL, slots=16, keep=bool)
 
 
 def _register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
@@ -745,18 +737,9 @@ def _register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
 
     2026-11-23 (speed): the area inputs call this once per year (6 times) with the same codes and it read the whole
     register of the region each time (26 of 38 s for 수원's first analysis). The areas do not depend on the year, so one
-    read is kept for REGISTER_AREA_TTL."""
-    import time
+    read is kept for REGISTER_AREA_TTL, then while the register is unchanged."""
     key = None if sigungu_codes is None else tuple(sorted(sigungu_codes))
-    hit = _REGISTER_AREA_CACHE.get(key)
-    if hit and time.monotonic() - hit[0] < REGISTER_AREA_TTL:
-        return hit[1]
-    area = _read_register_area(db, sigungu_codes)
-    if area:
-        if len(_REGISTER_AREA_CACHE) > 16:
-            _REGISTER_AREA_CACHE.clear()
-        _REGISTER_AREA_CACHE[key] = (time.monotonic(), area)
-    return area
+    return _REGISTER_AREA_CACHE.get(db, key, lambda: _read_register_area(db, sigungu_codes))
 
 
 def _read_register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
