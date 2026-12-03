@@ -289,3 +289,24 @@ def test_service_predicts_the_rows_of_all_cells_together_with_the_same_answers(m
     assert server.predict_paths(P, ctx, paths, "object", None) == one_by_one  # not plain numbers → one by one
     assert [m.calls - c for m, c in zip(models, calls)] == [16, 16, 4, 4]
     assert server.predict_paths(P, ctx, paths[:1], None, None) == one_by_one[:1]  # one cell: nothing to batch
+
+
+TEAM_DATASET_DOC = Path(__file__).resolve().parents[2] / "docs" / "TEAM_DATASET.md"
+
+
+@pytest.mark.skipif(not TEAM_DATASET_DOC.exists(), reason="docs/가 없음(api 컨테이너에는 backend/만 들어 있음)")
+def test_accuracy_shown_with_predictions_is_the_one_in_the_dataset_document():
+    """2026-12-03 M4: the development rows the plan bundle shows (team_model.ACCURACY) are the numbers of
+    docs/TEAM_DATASET.md 7.3 — a changed document (or code) fails here instead of drifting apart."""
+    import re
+
+    from app.team_model import ACCURACY
+
+    text = TEAM_DATASET_DOC.read_text(encoding="utf-8")
+    rows = {r["band"]: r for r in ACCURACY["development"]["rows"]}
+    for doc_band, band in (("지역 빼기 교차검증(42개 지역)", "지역 빼기 교차검증(42개 지역)"), ("시험 10개 지역", "학습에 없던 10개 지역")):
+        m = re.search(rf"^\| {re.escape(doc_band)} \| (\d+) \| ([\d.]+) \| (\d+)% \| ([\d.]+) \|", text, re.M)
+        assert m, doc_band
+        cases, error, within, ratio = int(m[1]), float(m[2]), int(m[3]) / 100, float(m[4])
+        row = rows[band]
+        assert (row["cases"], row["median_error"], row["within_50pct"], row["sum_ratio"]) == (cases, round(error, 2), within, ratio)
