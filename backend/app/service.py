@@ -11,8 +11,7 @@ def serialize(row):
         result[col.key]=value.isoformat() if isinstance(value,datetime) else value
     return result
 
-def factors_for(db,year=2025):
-    return {r.energy_type:serialize(r) for r in db.scalars(select(EmissionFactor).where(EmissionFactor.effective_from<=f'{year}-12-31').order_by(EmissionFactor.reference_year,EmissionFactor.effective_from))}
+from .emissions import factors_for  # noqa: E402,F401 - the yearly factor rule lives in emissions.py (2026-12-03 M2); callers import it from here
 
 def monthly_energy(db,grid_id=None,year=2025,clause=None):
     # Summed in SQL: the city-wide 건축HUB collection holds hundreds of thousands of rows per year.

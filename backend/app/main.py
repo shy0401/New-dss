@@ -23,16 +23,11 @@ from .collection_preflight import CollectionBlockedError,available_collection_da
 
 @asynccontextmanager
 async def lifespan(app):
-    with engine.begin() as connection: connection.execute(text('CREATE EXTENSION IF NOT EXISTS postgis'))
-    Base.metadata.create_all(engine)
-    from .migrations import apply_migrations
-    apply_migrations(engine)
+    from .bootstrap import init_schema,ensure_gas_factor_quietly
+    init_schema()
     with Session() as db:
         seed_sources(db)
-        try:
-            from .emissions import ensure_gas_factor
-            ensure_gas_factor(db)
-        except Exception:db.rollback()
+        ensure_gas_factor_quietly(db)
         kma_asos.backfill_weather_observations(db)
         # K-apt rows stored before a rule change are re-judged by apply-standard when standard.VERSION changes (in the
         # background warm-up below), not here: with the nationwide K-apt months this pass took minutes at start-up and
@@ -43,8 +38,12 @@ async def lifespan(app):
                 try: collector(db)
                 except Exception as exc:
                     db.rollback();s=db.get(DataSource,source);s.status='FAILED';s.quality='초기 수집 실패: '+type(exc).__name__;db.commit()
-        from .emissions import collect_factors
-        collect_factors(db)
+        # a failure here stopped the API from starting (2026-12-03 M1): the factor rows already stored stay, a warning is left
+        try:
+            from .emissions import collect_factors
+            collect_factors(db)
+        except Exception as exc:
+            db.rollback();print('배출계수 읽기 실패(저장된 계수로 계속):',type(exc).__name__,exc)
         # Parcel → grid lookup for the city-wide 건축HUB energy (built once from the cadastral layer).
         try:
             from .energy_parcels import ParcelGrid,build_parcel_grid

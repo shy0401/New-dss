@@ -8,18 +8,11 @@ from .catalog import seed_sources
 from .settings import DATA_DIR,DEFAULT_YEAR
 
 def init_tables():
-    from . import official,kapt,kapt_energy,kma_asos,sgis,sgis_grid,vworld,energy_parcels,sgis_grid_official,regions,national,ordinances,sgis_grid500,regional_stats,team_grid,kcsm100,solar,estimates
-    try:from . import imports
-    except ImportError:pass
-    with engine.begin() as c:c.execute(text('CREATE EXTENSION IF NOT EXISTS postgis'))
-    Base.metadata.create_all(engine)
-    from .migrations import apply_migrations
-    apply_migrations(engine)
+    """Tables, migrations and the gas factor row: the same start-up as the API (bootstrap.py)."""
+    from .bootstrap import init_schema,ensure_gas_factor_quietly
+    init_schema()
     with Session() as db:
-        try:
-            from .emissions import ensure_gas_factor
-            ensure_gas_factor(db)
-        except Exception:db.rollback()
+        ensure_gas_factor_quietly(db)
 
 def build_cell_state_command(args):
     """build-cell-state: 칸 · 해 상태 표(팀 변화 모델 변형 H 입력)를 CSV로 쓴다. DB는 읽기만 한다."""

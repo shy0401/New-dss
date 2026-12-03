@@ -44,7 +44,6 @@ from .db import Session
 router = APIRouter(prefix="/api/map", tags=["map"])
 
 PAYLOAD_VERSION = 5
-MIN_BASE = 20  # 증감률: 두 해 모두 이만큼은 있어야 한다
 FIELDS = ["population", "households", "area_km2", "density", "pop500", "pop500_base", "pop_change_pct", "housing500", "workers500", "complexes",
           "ghg_total", "ghg_building", "ghg_building_change_pct",
           "elec_total", "elec_building", "elec_building_change_pct", "elec_home_per_household"]
@@ -119,10 +118,9 @@ def _num(value: Any) -> float | int | None:
     return int(value) if value.is_integer() else round(value, 1)
 
 
-def change_pct(before: float | None, after: float | None) -> float | None:
-    if before is None or after is None or before < MIN_BASE or after < MIN_BASE:
-        return None
-    return round((after - before) / before * 100, 1)
+# 증감률: 두 해 모두 20 이상일 때만. sgis_grid500과 같은 함수 하나(2026-12-03 M3, 두 벌이 글자까지 같았음).
+# regional_stats.change_pct는 다른 규칙(온실가스 통계는 가림이 없어 분모 > 0만 봄)이라 따로 둔다
+from .sgis_grid500 import MIN_BASE, change_pct  # noqa: E402,F401
 
 
 def _pct(share: float) -> str:

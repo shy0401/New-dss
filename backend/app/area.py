@@ -1618,7 +1618,7 @@ def load_inputs(db: Any, years: list[int], region: str | None = None) -> dict[st
     """Everything the area analysis reads for one study region (the original region by default)."""
     from sqlalchemy import select
     from .kapt import ApartmentComplex
-    from .models import EmissionFactor, EnergyMonthly, Grid
+    from .models import EnergyMonthly, Grid
     from .regions import scope, weather_rows
     sc = scope(db, region)
     region_ids = sc.grid_ids
@@ -1687,10 +1687,8 @@ def load_inputs(db: Any, years: list[int], region: str | None = None) -> dict[st
         households = [{"adm_code": r.adm_code, "adm_name": r.adm_name, "reference_year": r.reference_year, "value": r.household_count if r.value_status == "OBSERVED" else None} for r in db.scalars(select(SgisHouseholdAdmin)) if mine(r.adm_code)]
     except Exception:  # noqa: BLE001 - SGIS tables are optional
         db.rollback()
-    factors = {}
-    for f in db.scalars(select(EmissionFactor).order_by(EmissionFactor.reference_year)):
-        if f.factor_unit == "kgCO2eq/kWh":
-            factors[f.energy_type.lower()] = f.factor
+    from .emissions import latest_factors
+    factors = latest_factors(db)
     ids = sorted(region_ids)
     grids = [{"id": g.id, "geometry": (g.geojson or {}).get("geometry")}
              for start in range(0, len(ids), 2000) for g in db.scalars(select(Grid).where(Grid.id.in_(ids[start:start + 2000])))]
