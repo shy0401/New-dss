@@ -118,3 +118,37 @@ def test_weather_quality_uses_expected_months_and_observed_days_after_aggregatio
     assert result["dimensions"]["completeness"]["score"] == 360 / 372
     assert result["dimensions"]["temporal"]["score"] == 1.0
     assert "12 normalized months / 12 expected" in result["dimensions"]["coverage"]["evidence"]
+
+
+def test_dataset_quality_counts_a_source_once_when_requests_arrive_together(monkeypatch) -> None:
+    """2026-12-03: screens asked for the same source together and each counted it (dashboard 504)."""
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from app import quality
+
+    calls = []
+
+    def slow(db, source_id, year=2025):
+        calls.append(source_id)
+        time.sleep(0.2)
+        return {"overall": 0.5}
+
+    monkeypatch.setattr(quality, "_dataset_quality", slow)
+    monkeypatch.setattr(quality, "_QUALITY", {})
+    monkeypatch.setattr(quality, "_QUALITY_LOCKS", {})
+    row = SimpleNamespace(collected_at=None, normalized_row_count=10, raw_row_count=10, missing_count=0, status="READY")
+    bind = object()
+    db = SimpleNamespace(get=lambda model, key: row, get_bind=lambda: bind)
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(quality.dataset_quality(db, "energy", 2025))) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert calls == ["energy"]
+    assert answers == [{"overall": 0.5}] * 6
+    row.normalized_row_count = 11  # a finished collection changes the source row, so the next ask counts again
+    quality.dataset_quality(db, "energy", 2025)
+    assert calls == ["energy", "energy"]

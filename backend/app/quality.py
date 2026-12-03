@@ -7,6 +7,8 @@ evidence from stored rows.
 
 from __future__ import annotations
 
+import threading
+import time
 from typing import Any
 
 from sqlalchemy import distinct, func, select
@@ -76,23 +78,44 @@ def _ratio(numerator: int, denominator: int, evidence: str) -> dict[str, Any] | 
 # The dashboard asks for every source's quality on each open and year change (28 sources, 1.6 s of
 # counting on 2026-10-14). Quality only moves when a collection finishes (which updates the source row,
 # part of the key), so the answer is kept up to 2 minutes.
+# 2026-12-03: after a rebuild the same counting took minutes, and every screen's title block asked for the
+# sources at once, so several requests counted the same source together and none finished inside the
+# 240 s proxy limit (dashboard 504 · 500). One request counts a source at a time; the others wait for it
+# and take its answer (docs/records/2026-12-03-quality-single-flight.md).
 QUALITY_TTL_S = 120
 _QUALITY: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+_QUALITY_LOCKS: dict[tuple[Any, ...], Any] = {}
+_QUALITY_GUARD = threading.Lock()
 
 
-def dataset_quality(db: Any, source_id: str, year: int = 2025) -> dict[str, Any]:
-    """Quality of one source for ``year`` (cached ``QUALITY_TTL_S`` seconds)."""
-    import time
-    source = db.get(DataSource, source_id)
-    stamp = (source.collected_at, source.normalized_row_count, source.raw_row_count, source.missing_count, source.status) if source else None
-    key = (id(db.get_bind()), source_id, int(year), stamp)
+def _fresh(key: tuple[Any, ...]) -> dict[str, Any] | None:
     hit = _QUALITY.get(key)
     if hit and time.monotonic() - hit[0] < QUALITY_TTL_S:
         return hit[1]
-    value = _dataset_quality(db, source_id, year)
-    if len(_QUALITY) > 512:
-        _QUALITY.clear()
-    _QUALITY[key] = (time.monotonic(), value)
+    return None
+
+
+def dataset_quality(db: Any, source_id: str, year: int = 2025) -> dict[str, Any]:
+    """Quality of one source for ``year`` (cached ``QUALITY_TTL_S`` seconds, one count at a time per key)."""
+    source = db.get(DataSource, source_id)
+    stamp = (source.collected_at, source.normalized_row_count, source.raw_row_count, source.missing_count, source.status) if source else None
+    key = (id(db.get_bind()), source_id, int(year), stamp)
+    value = _fresh(key)
+    if value is not None:
+        return value
+    with _QUALITY_GUARD:
+        lock = _QUALITY_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        value = _fresh(key)
+        if value is not None:
+            return value
+        value = _dataset_quality(db, source_id, year)
+        with _QUALITY_GUARD:
+            if len(_QUALITY) > 512:
+                _QUALITY.clear()
+                _QUALITY_LOCKS.clear()
+                _QUALITY_LOCKS[key] = lock
+            _QUALITY[key] = (time.monotonic(), value)
     return value
 
 
