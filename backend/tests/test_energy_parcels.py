@@ -350,3 +350,34 @@ def test_parcel_map_is_checked_by_a_cheap_signal_and_reread_only_when_rows_chang
     db.commit()
     assert len(_parcel_grid(db, {'g1'})) == 3 and len(reads) == 2  # rows changed: re-read once
     assert len(_parcel_grid(db, {'g1'})) == 3 and len(reads) == 2
+
+
+def test_a_year_kept_on_disk_is_used_after_a_restart_only_while_its_tables_are_unchanged(monkeypatch, tmp_path):
+    """2026-12-03 (finals stage 1): the first map · area analysis after an api restart reads the per-grid year from disk
+    instead of the 건축HUB rows — the same value — and only while the tables' change counters are the ones it was kept with."""
+    from app import energy_parcels
+    from app.energy_parcels import _CHECKED, _GRID_CACHE, grid_building_energy
+    signal = {'now': 'energy_monthly:1;parcel_grid:1;building_register:1'}
+    monkeypatch.setattr(energy_parcels, '_grid_energy_disk', lambda key: tmp_path / f"{key[0]}_{len(key[1] or ())}.json")
+    monkeypatch.setattr(energy_parcels, '_grid_energy_signal', lambda db: signal['now'])
+    db, ParcelGrid = _parcel_db()
+    db.add(ParcelGrid(pnu='5211311600100110000', grid_id='g1'))
+    _hub_year(db, '52113', '11600', '0011', '0000', 100.0)
+    db.commit()
+    first = grid_building_energy(db, 2025, {'g1'})
+    assert first['g1']['electricity_kwh'] == 1200.0 and (tmp_path / '2025_1.json').exists()
+
+    def restart():
+        _GRID_CACHE.clear(); _CHECKED.clear()
+    restart()
+    monkeypatch.setattr(db, 'execute', lambda *a, **k: (_ for _ in ()).throw(AssertionError('read the rows again')))
+    assert grid_building_energy(db, 2025, {'g1'}) == first   # same value, no 건축HUB read
+    monkeypatch.undo()   # the real session and the real disk helpers again; re-patch the two helpers
+    monkeypatch.setattr(energy_parcels, '_grid_energy_disk', lambda key: tmp_path / f"{key[0]}_{len(key[1] or ())}.json")
+    monkeypatch.setattr(energy_parcels, '_grid_energy_signal', lambda db: signal['now'])
+    _hub_year(db, '52113', '11600', '0011', '0000', 50.0, year=2025, energy_type='GAS')
+    db.commit()
+    signal['now'] = 'energy_monthly:2;parcel_grid:1;building_register:1'   # rows were added
+    restart()
+    again = grid_building_energy(db, 2025, {'g1'})
+    assert again['g1']['gas_kwh'] == 600.0 and again['g1']['electricity_kwh'] == 1200.0

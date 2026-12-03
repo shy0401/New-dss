@@ -178,3 +178,27 @@ def test_when_the_viewport_has_too_many_cells_the_value_cells_are_kept_first():
     out = features(db, "52110", 2024, limit=1)
     assert out["meta"]["value_cells_complete"] is False and [f["properties"]["elec_t"] for f in out["features"]] == [5.0]
     assert features(db, "52110", 2024, limit=10)["meta"]["truncated"] is False
+
+
+def test_area_block_casts_each_point_once_and_skips_points_outside_the_box_with_the_same_answers():
+    """2026-12-03 (finals stage 1, report 9.8 s): the default inside test keeps each point's answer and skips points
+    outside the outline's box; the block is the same as with the plain ray casting for every point and year."""
+    import random
+
+    from app.area import point_in_geometry
+    rnd = random.Random(7)
+    outer = [[127.10, 35.80], [127.14, 35.80], [127.14, 35.84], [127.12, 35.86], [127.10, 35.84], [127.10, 35.80]]
+    hole = [[127.115, 35.815], [127.125, 35.815], [127.125, 35.825], [127.115, 35.825], [127.115, 35.815]]
+    geometry = {"type": "MultiPolygon", "coordinates": [[outer, hole], [[[127.20, 35.80], [127.21, 35.80], [127.21, 35.81], [127.20, 35.80]]]]}
+    pts = [(round(rnd.uniform(127.08, 127.23), 5), round(rnd.uniform(35.78, 35.88), 5)) for _ in range(400)]
+    pts += [(127.10, 35.81), (127.14, 35.82), (127.12, 35.86), (127.115, 35.82), (127.10 - 1e-9, 35.81)]   # on edges, vertices
+    years = {y: [(f"c{i}", "g", lon, lat, float(i % 7), [1.0] * 12, None) for i, (lon, lat) in enumerate(pts)] for y in (2022, 2023, 2024)}
+    kcsm = {"years": sorted(years), "cells": years, "source": "test"}
+    area = {"type": "admin", "geometry": geometry, "grid_ids": ["g"]}
+    calls = []
+
+    def plain(lon, lat, geom):
+        calls.append(1)
+        return point_in_geometry(lon, lat, geom)
+    assert area_block(area, kcsm) == area_block(area, kcsm, inside=plain)
+    assert len(calls) == 3 * len(pts)

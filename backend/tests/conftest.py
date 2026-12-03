@@ -17,6 +17,15 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "local_data: needs files under data/ on the PC (not in Git)")
 
 
+@pytest.fixture(autouse=True)
+def fresh_region_grid_cache():
+    """Each test starts without the two-minute region → grid-id cache (2026-12-03): a DB test that filled it with the real
+    region's cells made a later in-memory test (test_model_rows) see those cells instead of its own."""
+    from app.regions import forget_region_cache
+    forget_region_cache()
+    yield
+
+
 # child rows first, then the rows they point at
 TABLES = ["scenario_images", "scenario_results", "scenarios", "decision_reports", "collection_jobs"]
 

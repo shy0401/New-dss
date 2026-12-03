@@ -8,7 +8,8 @@ Cases (presentation case sites, 2026-11-14; the demo plan of docs/presentation/P
   전주 52110 (송천1동 35012650 + 기준 칸 cell_968500_1762000 = the deck's demo) · 수원 41110 (호매실동 31012660)
   · 부산 강서 26440 (명지1동 21120590)
 Calls per case, each twice (first / again):
-  http  POST /api/areas/analyze      the area screen's analysis (running api)
+  http  GET  /api/map, /api/dashboard  per region (default grid), before the cases (added 2026-12-03 stage 1)
+  http  POST /api/areas/analyze     the area screen's analysis (running api)
   http  POST /api/plans/evaluate     the 지역 시뮬레이션 bundle with the demo plan (running api, team-model on)
   proc  compute_scenario             the plan calculation of POST /api/scenarios, without saving
   proc  area_report._snapshot        the area report of POST /api/area-reports, without saving or LLM summary
@@ -39,6 +40,9 @@ CASES = [  # (key, region, area)
     ("suwon_homaesil", "41110", {"type": "admin", "code": "31012660"}),
     ("busan_myeongji1", "26440", {"type": "admin", "code": "21120590"}),
 ]
+# (region, its default grid = the grid the scenario screen opens on, checked 2026-12-03)
+VIEWS = [("52110", "cell_968500_1762000"), ("41110", "cell_950000_1919000"), ("26440", "cell_1121500_1684500")]
+YEAR = 2025
 # keys that change on every call (ids, clocks, timings) are left out of the hash
 VOLATILE = {"id", "report_id", "scenario_id", "created_at", "generated_at", "computed_at", "collected_at", "at", "elapsed",
             "elapsed_s", "elapsed_ms", "timings", "took_ms", "duration_ms",
@@ -52,6 +56,10 @@ def norm(v):
     if isinstance(v, dict):
         return {k: norm(x) for k, x in sorted(v.items()) if k not in VOLATILE}
     if isinstance(v, list):
+        if v and all(isinstance(x, dict) and "id" in x for x in v):
+            # rows with an id in id order (2026-12-03 stage 1): the dashboard lists sources by collected_at, and the factors
+            # row gets a new collected_at at every api start, so the same sources moved place between runs
+            v = sorted(v, key=lambda x: str(x["id"]))
         return [norm(x) for x in v]
     return v
 
@@ -74,8 +82,9 @@ def rss_mb() -> tuple[float | None, float | None]:
     return cur, peak
 
 
-def http_post(path: str, body: dict):
-    req = urllib.request.Request(API + path, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"})
+def http_post(path: str, body: dict | None):
+    req = (urllib.request.Request(API + path) if body is None else
+           urllib.request.Request(API + path, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"}))
     t = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=900) as r:
@@ -121,7 +130,13 @@ def run(out: Path) -> None:
         (out / f"{case}_{kind}_{n}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         print(f"{case:18s} {kind:9s} #{n} {status} {seconds:7.2f}s hash {h}  rss {cur and round(cur)} MB", flush=True)
 
-    # 1. running api (http)
+    # 1. running api (http). First the region's map and its default grid's dashboard (the practitioner flow starts there)
+    for region, grid in VIEWS:
+        for n in (1, 2):
+            s, d, t = http_post(f"/api/map?year={YEAR}&region={region}", None)
+            record(f"view_{region}", "map", n, s, t, d)
+            s, d, t = http_post(f"/api/dashboard?year={YEAR}&region={region}&grid_id={grid}", None)
+            record(f"view_{region}", "dashboard", n, s, t, d)
     for case, region, area in CASES:
         for n in (1, 2):
             if area["type"] == "admin" or case == "jeonju_demo_cell":

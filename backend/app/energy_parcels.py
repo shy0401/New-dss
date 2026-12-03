@@ -506,6 +506,70 @@ _CACHE_SLOTS = 12
 # for 전주 and was paid by every map, year change and detail panel). New rows show up within that time.
 RECHECK_S = float(os.getenv("DSS_CACHE_RECHECK_S", "30"))
 _CHECKED: dict[tuple[int, Any], float] = {}
+# 2026-12-03 (finals stage 1): the per-grid values of a year are also kept on disk (DATA_DIR/cache/grid-energy), so the
+# first map · area analysis after an api restart does not re-read the region's 건축HUB rows of every year from the hard
+# disk (전주 송천1동: 22 of 32 s waited on the database). A kept year is used only when nothing behind it changed: the
+# row-change counters (pg_stat_user_tables, as for the parcel map) of the three tables it is computed from. Any insert,
+# update or delete there — any region — re-reads it once; a database crash resets the counters, which also only re-reads.
+GRID_ENERGY_TABLES = ("energy_monthly", "parcel_grid", "building_register")
+
+
+def _grid_energy_disk(key: tuple[int, Any]) -> Path | None:
+    root = os.getenv("DATA_DIR")
+    if not root or os.getenv("PYTEST_CURRENT_TEST"):
+        return None
+    import hashlib
+    year, cells = key
+    name = "all" if cells is None else hashlib.sha256(",".join(sorted(cells)).encode()).hexdigest()[:16]
+    return Path(root) / "cache" / "grid-energy" / f"{int(year)}_{name}.json"
+
+
+def _grid_energy_signal(db: Any) -> str | None:
+    """The tables' row-change counters on PostgreSQL; None elsewhere (no disk copy is used then)."""
+    try:
+        if db.get_bind().dialect.name != "postgresql":
+            return None
+        rows = dict((r[0], r[1:]) for r in db.execute(text(
+            "SELECT relname, n_tup_ins, n_tup_upd, n_tup_del, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = ANY(:names)"),
+            {"names": list(GRID_ENERGY_TABLES)}))
+        if set(rows) != set(GRID_ENERGY_TABLES):
+            return None
+        return ";".join(name + ":" + ",".join(str(v) for v in rows[name]) for name in GRID_ENERGY_TABLES)
+    except Exception:  # noqa: BLE001 - not a real session / statistics not readable: no disk copy
+        db.rollback()
+        return None
+
+
+def _grid_energy_load(db: Any, key: tuple[int, Any]) -> tuple[str | None, tuple[tuple[int, int], dict[str, dict[str, Any]]] | None]:
+    """(signal, kept entry when its signal is the current one)."""
+    import json
+    path = _grid_energy_disk(key)
+    if path is None:
+        return None, None
+    signal = _grid_energy_signal(db)
+    if signal is None:
+        return None, None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("signal") == signal:
+            return signal, (tuple(data["stamp"]), data["value"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return signal, None
+
+
+def _grid_energy_save(key: tuple[int, Any], signal: str | None, entry: tuple[tuple[int, int], dict[str, dict[str, Any]]]) -> None:
+    import json
+    path = _grid_energy_disk(key)
+    if path is None or signal is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"signal": signal, "at": time.time(), "stamp": list(entry[0]), "value": entry[1]}), encoding="utf-8")
+        tmp.replace(path)
+    except (OSError, TypeError, ValueError):
+        pass
 
 
 VWORLD_ADDRESS_URL = "https://api.vworld.kr/req/address"
@@ -795,6 +859,16 @@ def grid_building_energy(db: Any, year: int, grid_ids: Any = None) -> dict[str, 
     hit = _GRID_CACHE.get(key)
     if hit is not None and time.monotonic() - _CHECKED.get(key, 0.0) < RECHECK_S:
         return hit[1]  # the row count was checked moments ago (the map and its detail panel ask together)
+    signal = None
+    if hit is None:
+        # first call in this process: a disk copy whose tables have not changed since is the same value
+        signal, kept = _grid_energy_load(db, key)
+        if kept is not None:
+            if len(_GRID_CACHE) >= _CACHE_SLOTS and key not in _GRID_CACHE:
+                _GRID_CACHE.pop(next(iter(_GRID_CACHE)))
+            _GRID_CACHE[key] = kept
+            _CHECKED[key] = time.monotonic()
+            return kept[1]
     grid_of = _parcel_grid(db, grid_ids)
     if not grid_of:
         return {}
@@ -808,6 +882,8 @@ def grid_building_energy(db: Any, year: int, grid_ids: Any = None) -> dict[str, 
     stamp = (count, len(grid_of))
     hit = _GRID_CACHE.get(key)
     if hit is None or hit[0] != stamp:
+        if signal is None and _grid_energy_disk(key) is not None:
+            signal = _grid_energy_signal(db)
         # the months themselves (not only their count): gas billed bi-monthly in summer skips a month
         agg = func.array_agg if db.get_bind().dialect.name == "postgresql" else func.group_concat
         rows = db.execute(
@@ -827,6 +903,8 @@ def grid_building_energy(db: Any, year: int, grid_ids: Any = None) -> dict[str, 
         if len(_GRID_CACHE) >= _CACHE_SLOTS and key not in _GRID_CACHE:
             _GRID_CACHE.pop(next(iter(_GRID_CACHE)))
         _GRID_CACHE[key] = (stamp, summarize_parcels(parcels, grid_of, _register_area(db, sigungu)))
+        # the signal read before the rows: a change during the read leaves an older signal, so the copy is not used
+        _grid_energy_save(key, signal, _GRID_CACHE[key])
     _CHECKED[key] = time.monotonic()
     return _GRID_CACHE[key][1]
 
