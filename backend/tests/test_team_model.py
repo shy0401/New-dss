@@ -196,9 +196,11 @@ def test_area_predict_keeps_the_same_answer_a_short_while_per_trained_model(monk
     _client().post("/api/team-model/predict-area", json=dict(plan, years_after=3))   # another plan
     assert calls.count("/predict-area") == 2
     ready["at"] = "2026-11-23T09:00:00+0000"   # the model was trained again
+    team_model.forget_status()   # /status is kept 5 s (S5); a retrain takes minutes
     third = _client().post("/api/team-model/predict-area", json=plan).json()
     assert calls.count("/predict-area") == 3 and "cached" not in third
     ready["at"] = None   # no training time (not ready, or an old service): never kept
+    team_model.forget_status()
     _client().post("/api/team-model/predict-area", json=plan)
     _client().post("/api/team-model/predict-area", json=plan)
     assert calls.count("/predict-area") == 5

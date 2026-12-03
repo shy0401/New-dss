@@ -138,6 +138,12 @@ NARRATIVE_MAX_TOKENS = 1280
 # minus the area analysis itself. Keeping the model loaded for 10 minutes avoids the reload between consecutive reports.
 NARRATIVE_TIMEOUT_S = 180
 NARRATIVE_KEEP_ALIVE = "10m"
+# One report waits at most this long for everything (2026-12-03 S5, budget.py): the team change model (up to 230 s) and the
+# narrative (up to 180 s) used to run one after the other past the 240 s nginx cut. Each waits only what is left; a narrative
+# with less than NARRATIVE_MIN_S left is not asked and the report is written from the engine sentences (TEMPLATE_FALLBACK).
+REPORT_BUDGET_S = 200.0
+NARRATIVE_MIN_S = 20.0
+NO_TIME_FOR_NARRATIVE = "보고서 시간 한도({sec:.0f}초) 안에 요약 문장을 만들 시간이 남지 않아 검증된 서식으로 작성했습니다."
 
 
 # Facts the summary is written from. The long context sentences (SGIS 1km grid totals, the 2020 provider gap,
@@ -160,8 +166,9 @@ def facts_prompt(facts: list[dict[str, Any]]) -> str:
 
 
 def local_narrative(facts: list[dict[str, Any]], model: str | None = None) -> str:
+    from .budget import remaining
     base, _ = local_config()
-    with httpx.Client(timeout=NARRATIVE_TIMEOUT_S, trust_env=False) as client:
+    with httpx.Client(timeout=remaining(NARRATIVE_TIMEOUT_S), trust_env=False) as client:
         response = client.post(base + "/api/generate", json={
             "model": model or narrative_model(), "stream": False, "format": SUMMARY_SCHEMA, "system": AREA_SYSTEM, "prompt": facts_prompt(facts),
             "options": {"temperature": 0, "seed": 42, "num_predict": NARRATIVE_MAX_TOKENS, "num_ctx": 4096}, "keep_alive": NARRATIVE_KEEP_ALIVE})
@@ -177,6 +184,9 @@ def summarize_area(facts: list[dict[str, Any]], use_local: bool) -> dict[str, An
                 "validation": "계산 엔진 근거 문장 사용", "violations": []}
     if not use_local:
         return template
+    from .budget import remaining
+    if remaining(NARRATIVE_TIMEOUT_S) < NARRATIVE_MIN_S:
+        return dict(template, mode="TEMPLATE_FALLBACK", reason=NO_TIME_FOR_NARRATIVE.format(sec=REPORT_BUDGET_S))
     try:
         text = local_narrative(facts)
     except (httpx.HTTPError, ValueError, KeyError, TypeError, json.JSONDecodeError):
@@ -360,12 +370,14 @@ def public_view(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 @router.post("", status_code=201)
 def create_area_report(request: AreaReportInput, http: Request) -> dict[str, Any]:
+    from .budget import time_budget
     from .team_grid import is_public
-    try:
-        snapshot = _snapshot(request, public=is_public(http), http=http)
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(422, str(exc)) from None
-    snapshot["summary"] = summarize_area(snapshot["facts"], request.use_local_model)
+    with time_budget(REPORT_BUDGET_S):
+        try:
+            snapshot = _snapshot(request, public=is_public(http), http=http)
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        snapshot["summary"] = summarize_area(snapshot["facts"], request.use_local_model)
     rid = str(uuid.uuid4())
     with Session() as db:
         db.add(DecisionReport(id=rid, snapshot=snapshot))
