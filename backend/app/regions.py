@@ -316,14 +316,6 @@ def record_region(db: Any, region: str | None, grid_id: str | None, cache: dict[
     return cache[grid_id]
 
 
-def sgis_prefixes(db: Any, code: str | None) -> tuple[str, ...]:
-    """SGIS 시군구 codes of the region (for filtering 행정동 statistics and boundaries)."""
-    region = get_region(db, code)
-    if region and region.sgis_codes:
-        return tuple(region.sgis_codes)
-    return ()
-
-
 def link_grids(db: Any, code: str, grid_ids: Iterable[str]) -> int:
     ids = sorted(set(grid_ids))
     have = set(db.scalars(select(GridRegion.grid_id).where(GridRegion.region_code == code)))

@@ -387,7 +387,6 @@ def hub_backcast(series: dict[str, dict[int, float]], fills: dict[str, dict[int,
         return first_built[pnu] <= year
 
     annual_base = {p: sum(v.values()) for p, v in base.items()}
-    total_base = sum(annual_base.values())
     out: dict[tuple[str, int], dict[str, Any]] = {}
     if energy_type == "ELECTRICITY":
         # Same buildings, same use: the 2015~2020 K-apt series of the apartment parcels metered by 건축HUB stays within ±3% of

@@ -1,0 +1,10 @@
+# Lint (2026-12-03, finals maintenance M7). CI runs it as a warning only (.github/workflows/tests.yml, continue-on-error):
+# first the rules that catch real mistakes (pyflakes: undefined names, unused imports · variables; E9: syntax errors).
+# Long lines are left as they are (no reformatting of the whole code base).
+target-version = "py312"
+line-length = 200
+
+[lint]
+select = ["F", "E9"]
+# `from .models import *` (models.py, service.py, main.py): every name comes from there by design
+ignore = ["F403", "F405"]

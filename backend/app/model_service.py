@@ -90,7 +90,6 @@ def model_status(db,year,train=False,region=None):
         result=fit_candidates(rows) if train else dict(model_eligibility(rows),models=[])
         used=result['models'][0]['features'] if result.get('models') else ['floor_area_m2','month_sin','month_cos']+[f for f in ['hdd','cdd','area_per_household','age','district_share'] if rows and all(r.get(f) is not None for r in rows)]
         labels=list(dict.fromkeys(FEATURE_LABELS.get(f,f) for f in used))
-        shares={r.get('district_share') for r in rows if r.get('district_share') is not None}
         heating_note=None if 'district_share' in used else '난방방식(이 지역 격자는 지역난방 비율이 모두 같아 구분력 없음)'
         result.update(energy_type=typ,training_period=f'{year}-01 ~ {year}-12',features=labels,
                       unavailable_features=['인구','층수','용적률·건폐율(단지별 공식 값 미연계)']+([heating_note] if heating_note else []),

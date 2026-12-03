@@ -35,6 +35,11 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: 설치
         run: pip install -r backend/requirements.txt
+      - name: 린트(경고만, ruff)
+        # 2026-12-03: 실패해도 막지 않음(backend/ruff.toml). 경고가 정리되면 막는 단계로 바꾼다
+        continue-on-error: true
+        working-directory: backend
+        run: pip install ruff==0.8.4 && ruff check --output-format github .
       - name: 시험
         working-directory: backend
         env:

@@ -100,17 +100,6 @@ def collect_weather(db,start='2025-01',end='2025-12'):
     allrows=db.scalars(select(WeatherMonthly)).all();missing=sum(max(r.expected_days-r.days_observed,0) for r in allrows)
     update_source(db,'weather',count,sum(r.days_observed for r in allrows),status='COLLECTED' if missing==0 else 'PARTIAL',quality=f'{count}개월 / 난방도일 18°C · 냉방도일 24°C',missing=missing)
 
-def energy_candidates(db):
-    """Prioritize legal dongs actually represented by residential OSM buildings."""
-    weights={}
-    for b in db.scalars(select(Building)):
-        tags=b.properties.get('tags',{})
-        dong=tags.get('addr:subdistrict','')
-        if dong: weights[dong]=weights.get(dong,0)+1
-    regions=[r for r in db.scalars(select(Region)) if r.bjdong_code!='00000']
-    regions.sort(key=lambda r:(-weights.get(r.name.split()[-1],0),r.code))
-    return regions[:3]
-
 ENERGY_TRANSIENT_CODES={'01','02','04','05','99'}
 ENERGY_AUTH_CODES={'20','21','30','31','32'}
 
