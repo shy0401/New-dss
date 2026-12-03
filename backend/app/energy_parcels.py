@@ -705,7 +705,17 @@ def _read_register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
                 return {}
             # substr, not a range ending in "~": under the server's locale collation symbols sort before digits,
             # and the range matched nothing (10/14 deploy: every grid lost its 건물 전체 전력 원단위)
-            query = query.where(func.substr(BuildingRegister.parcel_code, 1, 5).in_(sorted(sigungu_codes)))
+            codes = sorted(sigungu_codes)
+            query = query.where(func.substr(BuildingRegister.parcel_code, 1, 5).in_(codes))
+            # 2026-12-03: substr() alone cannot use the parcel_code index, so the whole register (5M rows, 10 GB on the
+            # PC's hard disk) was read every five minutes. A digit-only range per code ('52111' ≤ pnu < '52112') is
+            # answered by the index under any collation (digits order the same way everywhere; the 10/14 range failed
+            # on a '~' symbol); the substr() filter above still decides which rows count, so the rows are unchanged.
+            from sqlalchemy import and_, or_
+            ranges = [and_(BuildingRegister.parcel_code >= code, BuildingRegister.parcel_code < str(int(code) + 1).zfill(len(code)))
+                      for code in codes if code.isdigit()]
+            if ranges and len(ranges) == len(codes):
+                query = query.where(or_(*ranges))
         for pnu, attrs in db.execute(query):
             gfa = register_areas(attrs or {})[0]
             if gfa:
