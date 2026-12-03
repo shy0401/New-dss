@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, delete, func, insert, select
+from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, delete, func, insert, select, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -294,6 +294,42 @@ def _other_regions(db: Any, code: str) -> tuple[tuple[str, ...], tuple[str, ...]
         return (), ()
 
 
+_OWN_LEGAL: dict[tuple[Any, ...], tuple[float, tuple[str, ...]]] = {}
+_OWN_LEGAL_TTL_S = 3600
+
+
+def default_own_legal(db: Any, foreign_legal: tuple[str, ...]) -> tuple[str, ...] | None:
+    """The 법정 시·군·구 codes present in ``energy_monthly`` that no other study region claims: the rows the
+    original region's legacy rule owns, as an explicit list (index lookups instead of a ``NOT IN`` scan over
+    the whole table; docs/records/2026-12-03-default-region-codes.md). Kept while the data-source rows are
+    unchanged (a finished collection changes them), at most an hour. None when the database cannot answer
+    (then the caller keeps ``NOT IN``, the same rows)."""
+    import time
+    try:
+        from .quality import quality_stamp
+        key = (id(db.get_bind()), foreign_legal, quality_stamp(db))
+    except Exception:  # noqa: BLE001
+        _rollback(db)
+        return None
+    hit = _OWN_LEGAL.get(key)
+    if hit and time.monotonic() - hit[0] < _OWN_LEGAL_TTL_S:
+        return hit[1]
+    try:
+        # loose index scan: one index probe per distinct code (a plain DISTINCT reads every index entry)
+        rows = db.execute(text(
+            "WITH RECURSIVE t AS (SELECT min(sigungu_code) AS c FROM energy_monthly "
+            "UNION ALL SELECT (SELECT min(sigungu_code) FROM energy_monthly WHERE sigungu_code > t.c) FROM t WHERE t.c IS NOT NULL) "
+            "SELECT c FROM t WHERE c IS NOT NULL")).all()
+    except Exception:  # noqa: BLE001 - another database engine, or the table is missing
+        _rollback(db)
+        return None
+    codes = tuple(sorted(str(row[0]) for row in rows if row[0] is not None and str(row[0]) not in foreign_legal))
+    if len(_OWN_LEGAL) > 64:
+        _OWN_LEGAL.clear()
+    _OWN_LEGAL[key] = (time.monotonic(), codes)
+    return codes
+
+
 def region_for_grid(db: Any, grid_id: str | None) -> str:
     if not grid_id:
         return DEFAULT_REGION
@@ -452,6 +488,9 @@ class Scope:
     # database holds belongs to it" for rows no other region claims (older rows carry no region).
     foreign_legal: tuple[str, ...] = ()
     foreign_sgis: tuple[str, ...] = ()
+    # 2026-12-03: the 법정 codes the energy table actually holds for the original region (every code no other
+    # region claims). With them ``legal_clause`` is an index lookup; ``NOT IN`` read all 24 million rows.
+    own_legal: tuple[str, ...] | None = None
 
     def has(self, grid_id: str | None) -> bool:
         return bool(grid_id) and grid_id in self.grid_ids
@@ -480,6 +519,8 @@ class Scope:
         """SQL condition on a 5-digit 법정 시·군·구 column (energy_monthly.sigungu_code): None = no filter."""
         if not self.is_default:
             return column.in_(list(self.legal_codes))
+        if self.own_legal is not None:
+            return column.in_(list(self.own_legal))
         if self.foreign_legal:
             return column.notin_(list(self.foreign_legal))
         return None
@@ -502,14 +543,16 @@ def scope(db: Any, code: str | None = None) -> Scope:
     if code != DEFAULT_REGION and not grid_ids:
         raise RegionNotReady(f"{region.name if region else code}의 분석 격자가 아직 없습니다. 지도를 열면 전국 공통 자료로 몇 초 만에 만듭니다")
     foreign_legal, foreign_sgis = _other_regions(db, code) if code == DEFAULT_REGION else ((), ())
+    own_legal = default_own_legal(db, foreign_legal) if code == DEFAULT_REGION and foreign_legal else None
     if region is None:  # legacy database without the region tables filled
         return Scope(DEFAULT_REGION, "전북특별자치도 전주시", "전주시", grid_ids, ("52111", "52113"), (), JEONJU_CENTER, None, None, "READY", True,
-                     foreign_legal, foreign_sgis)
+                     foreign_legal, foreign_sgis, own_legal)
     center = (region.center_lon, region.center_lat) if region.center_lon is not None and region.center_lat is not None else (JEONJU_CENTER if code == DEFAULT_REGION else None)
     return Scope(code=region.code, name=region.name, short=short_name(region.name), grid_ids=grid_ids,
                  legal_codes=tuple(region.legal_codes or ()), sgis_codes=tuple(region.sgis_codes or ()), center=center,
                  bbox=tuple(region.bbox) if region.bbox else None, default_grid_id=region.default_grid_id,
-                 status=region.status, is_default=region.code == DEFAULT_REGION, foreign_legal=foreign_legal, foreign_sgis=foreign_sgis)
+                 status=region.status, is_default=region.code == DEFAULT_REGION, foreign_legal=foreign_legal, foreign_sgis=foreign_sgis,
+                 own_legal=own_legal)
 
 
 def weather_rows(db: Any, region_code: str | None, first_ym: str, last_ym: str) -> list[Any]:

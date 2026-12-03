@@ -410,7 +410,15 @@ def grid_energy_properties(db,year,factors,sc=None):
     within=EnergyMonthly.use_ym.between(f'{year}01',f'{year}12')
     clause=sc.legal_clause(EnergyMonthly.sigungu_code) if sc is not None else None
     if clause is not None:within=within & clause
-    rows=db.scalars(select(EnergyMonthly).where(within,EnergyMonthly.grid_id.is_not(None),EnergyMonthly.usage_kwh.is_not(None))).all()
+    # 2026-12-03: only the region's own grids are shown, so only their rows are read (index on grid_id · use_ym, in
+    # chunks). The region clause stays, so the rows are the same as before. For the original region the old read
+    # (every matched row of the year that no other region claims) was millions of rows (docs/records/2026-12-03-default-region-codes.md).
+    if sc is not None and sc.grid_ids:
+        ids=sorted(sc.grid_ids);rows=[]
+        for start in range(0,len(ids),1000):
+            rows.extend(db.scalars(select(EnergyMonthly).where(within,EnergyMonthly.grid_id.in_(ids[start:start+1000]),EnergyMonthly.usage_kwh.is_not(None))).all())
+    else:
+        rows=db.scalars(select(EnergyMonthly).where(within,EnergyMonthly.grid_id.is_not(None),EnergyMonthly.usage_kwh.is_not(None))).all()
     result={}
     for r in rows:
         p=result.setdefault(r.grid_id,{'electricity_kwh':None,'gas_kwh':None,'electricity_months':set(),'gas_months':set(),'parcels':set()})

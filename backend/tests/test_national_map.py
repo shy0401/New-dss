@@ -88,3 +88,29 @@ def test_province_regions_lists_boundaries_with_metrics(monkeypatch):
         assert getattr(exc, "status_code", None) == 404
     else:
         raise AssertionError("unknown 시·도 must be 404")
+
+
+def test_observation_counts_are_kept_until_a_collection_finishes(monkeypatch):
+    """2026-12-03: the two GROUP BYs over every energy row run once per data-source state, not once a minute."""
+    from types import SimpleNamespace
+
+    import app.quality as quality
+    from app import national_map
+
+    calls = []
+
+    def execute(stmt):
+        calls.append(str(stmt))
+        return [("52111", 3)]
+
+    db = SimpleNamespace(execute=execute, rollback=lambda: None)
+    monkeypatch.setattr(national_map, "_COUNTS", {})
+    monkeypatch.setattr(quality, "quality_stamp", lambda db: "s1")
+    monkeypatch.setattr("app.regions.catalog", lambda db: [{"code": "52110", "legal_codes": ["52111", "52113"]}])
+    first = national_map._observation_counts(db)
+    assert first == {"kapt": {"52110": 3}, "building": {"52110": 3}}
+    assert len(calls) == 2
+    assert national_map._observation_counts(db) == first and len(calls) == 2  # kept
+    monkeypatch.setattr(quality, "quality_stamp", lambda db: "s2")  # a collection finished
+    national_map._observation_counts(db)
+    assert len(calls) == 4

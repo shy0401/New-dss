@@ -505,7 +505,7 @@ thead th{background:var(--sunk);color:var(--ink2);font-weight:600}tbody th{font-
 .note{color:var(--ink3);font-size:12.5px}ul{padding-left:18px;margin:6px 0}li{margin:3px 0}
 .badge{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);color:var(--ink2);margin-left:6px}
 footer{margin-top:22px;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
-@media (max-width:640px){main{margin:0;padding:16px;border:0;border-radius:0}.head{flex-direction:column}.key div{grid-template-columns:1fr;gap:0}}
+@media (max-width:600px){main{margin:0;padding:16px;border:0;border-radius:0}.head{flex-direction:column}.key div{grid-template-columns:1fr;gap:0}}
 @media print{body{background:#fff}.bar{display:none}main{max-width:none;margin:0;padding:0;border:0}.tw{overflow:visible}h2{break-after:avoid}table,li,.tile{break-inside:avoid}
 .tile,thead th,.badge{print-color-adjust:exact;-webkit-print-color-adjust:exact}@page{size:A4;margin:16mm 14mm}}
 """

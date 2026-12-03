@@ -1643,9 +1643,17 @@ def load_inputs(db: Any, years: list[int], region: str | None = None) -> dict[st
     clause = sc.legal_clause(EnergyMonthly.sigungu_code)
     if clause is not None:
         energy_query = energy_query.where(clause)
-    for ym, etype, kwh, grid_id, sg, bd, lot, bun, ji, kapt_code in db.execute(energy_query).yield_per(20000):
-        energy.append({"use_ym": ym, "energy_type": etype, "usage_kwh": kwh, "grid_id": grid_id, "source": "HUB",
-                       "kapt_code": kapt_code or None, "parcel": f"{sg}{bd}-{lot}-{bun}-{ji}"})
+    # 2026-12-03: asked per chunk of the region's own grids (index grid_id · use_ym). Every area lies in these grids and
+    # the region clause stays, so an area's rows are unchanged; the region-wide intensity now counts the region's grids
+    # only. For the original region the old read scanned most of the 24-million-row table (minutes on the hard disk)
+    # (docs/records/2026-12-03-default-region-codes.md).
+    ids_sorted = sorted(region_ids)
+    chunks = [ids_sorted[start:start + 1000] for start in range(0, len(ids_sorted), 1000)] if ids_sorted else [None]
+    for chunk in chunks:  # a region without registered grids (legacy database): every row with a grid, as before
+        chunk_query = energy_query.where(EnergyMonthly.grid_id.in_(chunk)) if chunk is not None else energy_query
+        for ym, etype, kwh, grid_id, sg, bd, lot, bun, ji, kapt_code in db.execute(chunk_query).yield_per(20000):
+            energy.append({"use_ym": ym, "energy_type": etype, "usage_kwh": kwh, "grid_id": grid_id, "source": "HUB",
+                           "kapt_code": kapt_code or None, "parcel": f"{sg}{bd}-{lot}-{bun}-{ji}"})
     try:
         from .kapt_energy import ApartmentEnergyMonthly
         kapt_query = select(ApartmentEnergyMonthly.complex_code, ApartmentEnergyMonthly.year_month, ApartmentEnergyMonthly.electricity_quantity).where(
@@ -1961,11 +1969,21 @@ def area_options(region: str | None = Query(None, max_length=10)) -> dict[str, A
         for z in zoning.values():
             if z.get("dominant_zone"):
                 zone_counts[z["dominant_zone"]] += 1
-        month_query = select(EnergyMonthly.use_ym).distinct()
-        clause = sc.legal_clause(EnergyMonthly.sigungu_code)
-        if clause is not None:
-            month_query = month_query.where(clause)
-        months = sorted({r for r in db.scalars(month_query)})
+        # 2026-12-03: the months with energy rows in the region's own grids (index grid_id · use_ym, in chunks) instead of
+        # a DISTINCT over every row the region clause admits (a scan of most of the table for the original region)
+        months_set: set[str] = set()
+        ids_sorted = sorted(sc.grid_ids)
+        if ids_sorted:
+            for start in range(0, len(ids_sorted), 1000):
+                month_query = select(EnergyMonthly.use_ym).where(EnergyMonthly.grid_id.in_(ids_sorted[start:start + 1000])).distinct()
+                months_set.update(r for r in db.scalars(month_query))
+        else:  # a region without registered grids (legacy database): as before
+            month_query = select(EnergyMonthly.use_ym).distinct()
+            clause = sc.legal_clause(EnergyMonthly.sigungu_code)
+            if clause is not None:
+                month_query = month_query.where(clause)
+            months_set.update(r for r in db.scalars(month_query))
+        months = sorted(months_set)
         sector = region_sector(db, sc)
         return {
             "admin": sorted(({"code": f["properties"]["adm_code"], "name": short_admin_name(f["properties"]["adm_name"])} for f in admin.get("features", [])), key=lambda x: x["name"] or ""),
