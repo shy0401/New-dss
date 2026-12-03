@@ -320,3 +320,18 @@ def test_accuracy_shown_with_predictions_is_the_one_in_the_dataset_document():
         cases, error, within, ratio = int(m[1]), float(m[2]), int(m[3]) / 100, float(m[4])
         row = rows[band]
         assert (row["cases"], row["median_error"], row["within_50pct"], row["sum_ratio"]) == (cases, round(error, 2), within, ratio)
+
+
+def test_status_is_asked_once_within_one_change_model_request_and_fresh_for_the_next(monkeypatch):
+    """2026-12-03 (accuracy-safe S5): the checks and the prediction of one request share one /status answer; a new
+    request asks again, so a model that just became ready is seen at once (no time-based memo)."""
+    from app import team_model
+    calls = []
+    answers = iter([{"status": "training"}, {"status": "ready", "ready_at": "t1"}, {"status": "ready", "ready_at": "t1"}])
+    monkeypatch.setattr(team_model, "_call", lambda path, *a, **k: calls.append(path) or (200, next(answers)))
+    with team_model.one_status():
+        first = team_model.service_status()
+        first["status"] = "changed by a caller"
+        assert team_model.service_status()["status"] == "training" and calls == ["/status"]
+    assert team_model.service_status()["status"] == "ready" and calls == ["/status", "/status"]  # next request: fresh
+    assert team_model.service_status()["status"] == "ready" and len(calls) == 3  # outside one request: never kept

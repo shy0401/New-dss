@@ -360,8 +360,8 @@ def test_a_year_kept_on_disk_is_used_after_a_restart_only_while_its_tables_are_u
     signal = {'now': 'energy_monthly:1;parcel_grid:1;building_register:1'}
     monkeypatch.setattr(energy_parcels, '_grid_energy_disk', lambda key: tmp_path / f"{key[0]}_{len(key[1] or ())}.json")
     monkeypatch.setattr(energy_parcels, '_grid_energy_signal', lambda db: signal['now'])
-    area = {'5211311600100110000': 100.0}
-    monkeypatch.setattr(energy_parcels, '_register_area', lambda db, codes=None: area)
+    area = {'now': {'5211311600100110000': 100.0}}
+    monkeypatch.setattr(energy_parcels, '_register_area_or_none', lambda db, codes=None: area['now'])
     db, ParcelGrid = _parcel_db()
     db.add(ParcelGrid(pnu='5211311600100110000', grid_id='g1'))
     _hub_year(db, '52113', '11600', '0011', '0000', 100.0)
@@ -377,20 +377,26 @@ def test_a_year_kept_on_disk_is_used_after_a_restart_only_while_its_tables_are_u
     monkeypatch.undo()   # the real session and the real disk helpers again; re-patch the two helpers
     monkeypatch.setattr(energy_parcels, '_grid_energy_disk', lambda key: tmp_path / f"{key[0]}_{len(key[1] or ())}.json")
     monkeypatch.setattr(energy_parcels, '_grid_energy_signal', lambda db: signal['now'])
-    monkeypatch.setattr(energy_parcels, '_register_area', lambda db, codes=None: area)
+    monkeypatch.setattr(energy_parcels, '_register_area_or_none', lambda db, codes=None: area['now'])
     _hub_year(db, '52113', '11600', '0011', '0000', 50.0, year=2025, energy_type='GAS')
     db.commit()
     signal['now'] = 'energy_monthly:2;parcel_grid:1;building_register:1'   # rows were added
     restart()
     again = grid_building_energy(db, 2025, {'g1'})
     assert again['g1']['gas_kwh'] == 600.0 and again['g1']['electricity_kwh'] == 1200.0
-    # accuracy re-check 2026-12-03: a register read that gave nothing (a failed read returns {}) is not kept on disk
-    area.clear()
+    # accuracy re-check 2026-12-03: a register that could not be read (None) is not kept on disk; a region whose register
+    # has no rows ({}) is, since nothing failed
+    area['now'] = None
     (tmp_path / '2025_1.json').unlink()
     signal['now'] = 'energy_monthly:3;parcel_grid:1;building_register:1'
     restart()
+    failed = grid_building_energy(db, 2025, {'g1'})
+    assert not (tmp_path / '2025_1.json').exists() and failed['g1']['area_m2'] in (None, 0, 0.0)
+    area['now'] = {}
+    signal['now'] = 'energy_monthly:4;parcel_grid:1;building_register:1'
+    restart()
     grid_building_energy(db, 2025, {'g1'})
-    assert not (tmp_path / '2025_1.json').exists()
+    assert (tmp_path / '2025_1.json').exists()
 
 
 def test_a_disk_copy_is_tied_to_the_code_that_made_it(monkeypatch):

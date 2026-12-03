@@ -175,14 +175,15 @@ def district_heat_text(est):
 POOLED_TTL=300.0
 # then kept while their table is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
 from .data_stamp import StampedMemo  # noqa: E402
-# study_regions too (accuracy re-check, same day): which rows a region reads comes from its 법정 codes, and for a region
-# without codes from the codes the other regions claim (legal_clause), so a region added or changed reads again at once
-_POOLED_ROWS=StampedMemo(('energy_monthly','study_regions'),POOLED_TTL,slots=64,keep=lambda rows:rows is not None)
+# Keyed by exactly what selects the rows (accuracy re-check, same day): the region's 법정 codes, and for the default region
+# without codes the codes the other regions claim (legal_clause). A changed region is a new key at once; a status update of
+# study_regions (frequent during collection) no longer throws the rows away, as watching that table did.
+_POOLED_ROWS=StampedMemo(('energy_monthly',),POOLED_TTL,slots=64,keep=lambda rows:rows is not None)
 _SLIM_COMPLEXES=StampedMemo(('apartment_complexes',),POOLED_TTL,slots=1)
 
 def _pooled_rows(db,year,sc):
     """The K-apt-linked monthly energy rows of a region-year (None on a query error), kept for POOLED_TTL."""
-    key=(sc.code,tuple(sorted(sc.legal_codes or ())),year) if sc is not None else ('*',(),year)
+    key=(sc.code,bool(sc.is_default),tuple(sorted(sc.legal_codes or ())),tuple(sorted(sc.foreign_legal or ())) if not sc.legal_codes else (),year) if sc is not None else ('*',(),(),year)
     return _POOLED_ROWS.get(db,key,lambda:_read_pooled_rows(db,year,sc))
 
 def _read_pooled_rows(db,year,sc):
