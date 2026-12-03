@@ -75,7 +75,8 @@ def regional_energy_stats(db,year,sc,clause):
                 regional=monthly_energy(db,year=year,clause=clause)
                 within=EnergyMonthly.use_ym.between(f'{year}01',f'{year}12')
                 if clause is not None:within=within & clause
-                count=db.scalar(select(func.count()).select_from(EnergyMonthly).where(within));matched=db.scalar(select(func.count()).select_from(EnergyMonthly).where(within,EnergyMonthly.grid_id.is_not(None)))
+                # One pass for both (2026-11-24): COUNT(grid_id) counts the rows with a grid (same as COUNT ... grid_id IS NOT NULL)
+                count,matched=db.execute(select(func.count(),func.count(EnergyMonthly.grid_id)).select_from(EnergyMonthly).where(within)).one()
                 value=(regional,int(count or 0),int(matched or 0))
                 if path is not None:
                     try:

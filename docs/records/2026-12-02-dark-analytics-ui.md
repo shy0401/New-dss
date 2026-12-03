@@ -1,5 +1,5 @@
 # 2026-12-02 화면 다시 꾸미기: 어두운 화면을 기본으로, 좁고 가벼운 틀, 해시 · 식별자를 화면과 보고서에서 뺌
-- 관련: 브랜치 `feat/dark-analytics-ui-redesign`, [디자인 기준](../DESIGN.md) 4.1 · 4.2 · 4.7 · 4.8 · 7 · 8, [공통 데이터 기준](../DATA_STANDARD.md) 6절(판 1.60), 정리 [화면 다시 꾸미기 보고](../UI_REDESIGN_REPORT.md)
+- 관련: 브랜치 `feat/dark-analytics-ui-redesign`, [디자인 기준](../DESIGN.md) 4.1 · 4.2 · 4.7 · 4.8 · 7 · 8, [공통 데이터 기준](../DATA_STANDARD.md) 6절(판 1.65), 정리 [화면 다시 꾸미기 보고](../UI_REDESIGN_REPORT.md)
 - 바뀐 파일: `frontend/src/styles/{themes,shell,base,components,pages,report}.css`, `frontend/src/theme/palette.ts`, `frontend/src/lib/{uiPrefs,chartTheme,area,teamModel}.ts`, `frontend/src/hooks/useUiPrefs.tsx`, `frontend/src/components/{Layout,Chart,SystemStatus,TeamModelPanel}.tsx`, `frontend/src/components/area/AreaWorkflow.tsx`, `frontend/src/pages/{AreaPage,DashboardPage,MapPage,DataPage,SourceDetailPage,GuidePage}.tsx`, `frontend/index.html`, `backend/app/{area_report,reporting}.py`, 시험, `scripts/e2e-refined.cjs` · `scripts/e2e-public.cjs`
 - 계기: 사용자 요청("최대한 컴팩트하고 한눈에 보기 쉽게, 사용의 편의성이 좋게. 해시값이나 꼭 필요없는 값들은 출력하지 않도록. 보고서에도")과 함께 받은 어두운 분석 화면 작업 지시서. 지시서는 이 프로젝트에 맞게 골라 적용함
 
@@ -21,7 +21,7 @@
 | 여백 | 본문 24 · 32px, 패널 24px | 본문 16 · 24px, 패널 16px | 4.1 |
 | 화면 설명(요약 보기) | 전체 | 한 줄 + '설명 더 보기' | 4.6의 3단 |
 | 지역 보고서 꼬리말(화면) | 검증 문구 + 근거 SHA256 앞 16자 | 검증 문구만 | 기준 문서 6절 |
-| 지역 보고서 HTML · 마크다운 | `근거 SHA256 <64자>` · `작성 방식 TEMPLATE` | `보고서 번호 <ID 앞 8자>` · `작성 방식 검증된 서식 문장` | 기준 문서 6절 판 1.60 |
+| 지역 보고서 HTML · 마크다운 | `근거 SHA256 <64자>` · `작성 방식 TEMPLATE` | `보고서 번호 <ID 앞 8자>` · `작성 방식 검증된 서식 문장` | 기준 문서 6절 판 1.65 |
 | 격자 검토 보고서 마크다운 | 보고서 번호에 ID 전체(36자) | ID 앞 8자(화면과 같음) | 같은 절 |
 | 원본 파일 목록 | 파일 해시 값 | '무결성 기록 있음 / 없음' | 4.8 |
 | 격자 ID · SGIS 코드 · 1km 코드 · 규칙 판 · 팀 모델 차수와 표 이름 · 작업 번호 · 버전 | 늘 보임 | '상세' 보기에서만 보임(요약 · 발표 · 인쇄에서는 숨김) | 4.8 |

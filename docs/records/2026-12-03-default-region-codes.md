@@ -1,6 +1,7 @@
 # 2026-12-03 화면마다 건물 에너지 표 전체를 읽던 계산 정리(기본 지역 전주 중심)
 - 관련: 브랜치 `feat/dark-analytics-ui-redesign`, [자료 품질 점수](2026-12-03-quality-single-flight.md), [화면 서버 api 주소](2026-12-03-frontend-proxy-dns.md)
-- 바뀐 파일: `backend/app/regions.py`(`Scope.own_legal`, `default_own_legal`, `legal_clause`), `backend/app/service.py`(`regional_energy_stats`, `_pooled_rows`), `backend/app/main.py`(`grid_energy_properties`), `backend/app/area.py`(`load_inputs`, `/api/areas/options`), `backend/app/model_service.py`(`model_rows`), `backend/app/validation.py`(`region_validation`), `backend/app/national_map.py`(`_observation_counts`), 시험 `backend/tests/{test_regions,test_dashboard_regional_cache,test_national_map}.py`
+- 바뀐 파일: `backend/app/service.py`(`regional_energy_stats`, `_pooled_rows`), `backend/app/main.py`(`grid_energy_properties`, 단계별 시간 기록 `_report_laps`), `backend/app/area.py`(`load_inputs`, `/api/areas/options`), `backend/app/model_service.py`(`model_rows`), `backend/app/validation.py`(`region_validation`), `backend/app/national_map.py`(`_observation_counts`), `backend/app/energy_parcels.py`(`_parcel_grid`, `_read_register_area`), `backend/app/estimates.py`(`_register_first_year`), 시험 `backend/tests/{test_dashboard_regional_cache,test_national_map,test_energy_parcels}.py`
+- main과 합칠 때(12-03 18:00, #133까지): 기본 지역 행 조건은 main의 11-24 수정(`legal_clause`가 전주 자기 코드 `IN ('52111','52113')`, 기록 2026-11-24-screen-speed.md)을 그대로 두고, 이 브랜치의 "표에 있는 코드 목록" 방식(`own_legal`)은 뺐다. 두 방식 모두 `NOT IN` 전체 읽기를 없애며, main 쪽이 더 단순하고 전주 행만 센다
 - 계기: 화면을 다시 지은 뒤 대시보드 · 지도 · 지역 시뮬레이션 · 모델 화면의 요청이 240초를 넘겨 504 · 500이 났다. 사용자 보고(12-03 14:06): "데이터를 불러오는 중입니다가 너무 오래 걸리고 504가 뜬다"
 
 ## 무엇을 봤나(12-03 12:44~14:00, 작업 실행기로 DB를 직접 봄)
@@ -18,7 +19,7 @@
 ## 무엇을 바꿨나
 | 항목 | 비포 | 애프터 | 값 |
 |---|---|---|---|
-| 기본 지역 행 조건(`legal_clause`) | `NOT IN (다른 지역 코드)` | 표에 실제 있는 시 · 군 · 구 코드 중 다른 지역 것이 아닌 목록으로 `IN (…)`(151개). 목록은 코드마다 색인 한 번씩 찾는 재귀 질의로, 자료 상태가 바뀌면 다시 구함(길어야 1시간). 못 구하면 `NOT IN` | 같음(`sigungu_code`가 빈 행은 둘 다 제외) |
+| 기본 지역 행 조건(`legal_clause`) | `NOT IN (다른 지역 코드)` | (이 브랜치에서 잠시: 표에 있는 코드 목록 `IN`, 151개) → 병합 뒤 main의 11-24 방식: 전주 자기 코드 `IN ('52111','52113')` | 전주 행만(전국 대량 수집 뒤 전주 범위에 섞여 들어간 다른 시군구 행 제외) |
 | 대시보드 지역 합계 · 행 수(`regional_energy_stats`) | 요청마다 셈 | 자료 상태(행 수 · 상태; 수집 시각은 api가 켜질 때마다 `factors` 행에 새로 찍혀 뺌)가 바뀔 때만 셈. 메모리 · 디스크(`DATA_DIR/cache/dashboard/<지역>_<연도>.json`)에 보관, 한 번에 하나씩 | 같음 |
 | 지도 격자 에너지(`grid_energy_properties`) | 연도의 격자 연결 행 전체 | 그 지역 격자의 행만(격자 색인, 1,000개씩). 지역 조건은 그대로 | 같음(지도는 그 지역 격자만 그림) |
 | 지역 시뮬레이션 입력(`load_inputs`) | 지역 조건의 가스 행 전체 | 그 지역 격자의 행만 + 지역 조건 | 대상지 값 같음. 지역 전체 원단위(`city_intensity`)는 그 지역 격자의 행만으로 계산(전주: 전국 미배정 행 제외) |
@@ -28,11 +29,26 @@
 | 공동주택 평균 원단위 행(`_pooled_rows`) | 지역 조건 | 그 지역의 법정 시 · 군 · 구 코드 | 전주: 전주 행만 |
 | 전국 지도 지역별 관측 수 | 1분마다 다시 셈 | 자료 상태가 바뀔 때만, 디스크(`cache/national-map/counts.json`) | 같음 |
 | 격자 없는 옛 DB(시험) | - | 격자 목록이 비면 전처럼 격자 있는 행 전체 | 같음 |
+| 지번 → 격자 지도(`_parcel_grid`, 전주 20.9만 지번) | 30초 지나면 요청마다 격자 색인으로 건수 세기(47~150초) 뒤 다시 읽음 | PostgreSQL에서는 표의 삽입 · 갱신 · 삭제 계수(`pg_stat_user_tables` 한 줄)로 바뀜을 확인(5초에 한 번), 바뀐 때만 다시 읽음, 디스크 보관. 다른 엔진은 전처럼 건수 | 같음(배치 뒤 1초 안에 반영) |
+| 건축물대장 연면적(`_read_register_area`) · 최초 승인 연도(`_register_first_year`) | `substr(pnu,1,5) IN (…)`: 색인을 못 써 표 전체(10 GB) 읽기, 5분마다 | 숫자 범위(`'52111' ≤ pnu < '52112'`)로 색인 사용 + 같은 `substr` 필터 유지 | 같음(전주 73,147행 = 73,147행 확인, 29초 → 0.56초) |
 
 - 전주의 "다른 지역이 가져가지 않은 모든 행" 규칙 자체는 두지 않고 그대로 둔다(`owns_legal` · 지도 · 대시보드). 값이 달라지는 곳은 위 표의 "값" 칸에 적은 넷뿐이며, 모두 전국 대량 수집(2026-11) 뒤에 전주 범위에 섞여 들어간 다른 시 · 군 · 구 행을 빼는 방향이다.
 
 ## 확인
-- 시험(가짜 DB · sqlite): 코드 목록이 있으면 `IN`, 없으면 `NOT IN`; 목록 · 대시보드 합계 · 전국 관측 수는 자료 상태가 바뀔 때만 다시 셈; 모델 행 시험(격자 없는 DB)은 전처럼 통과. 컨테이너 안 전체 시험(`-m "not db"`) 결과는 아래 측정에 적음.
+- 시험(가짜 DB · sqlite): 대시보드 합계 · 전국 관측 수는 자료 상태가 바뀔 때만 다시 셈; 지번 지도는 계수(또는 건수)가 바뀐 때만 다시 읽음; 모델 행 시험(격자 없는 DB)은 전처럼 통과. 컨테이너 안 전체 시험(`-m "not db"`) 618개 통과(12-03 15:56).
 
-## 측정
-- (적용 뒤 채움)
+## 측정(12-03 16:15~16:21, api를 새로 띄운 직후 · 뒤)
+| 요청 | 처음(미리 계산과 겹침) | 다시 | 비고 |
+|---|---|---|---|
+| `/api/sources?year=2025` | 0.08초 | 0.08초 | 전: 4분 뒤 504 |
+| `/api/system` | 1.1초 | | |
+| `/api/dashboard?year=2025` | 180초(미리 계산 중) | 8.0초 → 0.5초 | 전: 240초 뒤 504, 또는 10분 이상 |
+| `/api/map?year=2025` | 80초(미리 계산 중) | 19.8초 | 단계별: energy 9.8 · complexes 4.8 · zoning 3.0 · sgis 1.6 · register 1.3(초) |
+| `/api/map/overlays` | 11.9초 | | |
+| `/api/map/dongs` | 0.66초 | | |
+| `/api/map/national` | 1.4초 | 0.12초 | |
+| `/api/areas/options` | 1.8초 | | 전: 138초 뒤 500 |
+| `/api/model?year=2025` | 1.8초 | | |
+
+- api를 새로 띄운 뒤 5분쯤은 시작 때 미리 계산(대시보드 · 지도 · 지역 입력 2015~2025 · 공식 통계 대조)과 디스크를 나눠 쓰므로 첫 요청이 느리다.
+- DB 서버 프로세스의 비정상 종료(13:30 · 13:39 · 14:42)는 이 뒤로 재현되지 않았다(원인 미확인).

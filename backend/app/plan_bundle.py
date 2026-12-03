@@ -76,6 +76,10 @@ def normalize_plan(body: BundleIn) -> dict[str, Any]:
     for key, lines in (("uses_new", body.uses_new), ("uses_removed", body.uses_removed)):
         if lines:
             plan[key] = [{"use": i.use, "floor_area_m2": float(i.floor_area_m2)} for i in lines]
+    # 2026-11-25(계획 v3 E): 주거 줄의 세대 수 합 — 태양광 인증 · 사례 수준(세대당 kW)에 씀. 세대 수가 없으면 키 없음
+    dwellings = [i.dwellings for i in body.uses_new if i.use == "residential" and i.dwellings]
+    if dwellings and round(sum(dwellings)) > 0:
+        plan["households"] = int(round(sum(dwellings)))
     return plan
 
 
@@ -92,6 +96,23 @@ def baseline_block(effort: dict[str, Any] | None) -> dict[str, Any]:
             "scope_label": effort.get("scope"), **{k: effort.get(k) for k in keys}}
 
 
+def _intensity_note(effort: dict[str, Any]) -> str:
+    """Which intensity the plan load used (2026-11-25: the note said "one intensity, no per-use" even when the plan
+    lines were computed per use since 2026-11-23). Numbers come from the engine's load lines."""
+    lines = (effort.get("new_load_lines") or []) + (effort.get("removed_load_lines") or [])
+    area = f"{effort.get('basis_label')} {effort.get('intensity_kwh_per_m2'):,.2f} kWh/m²·년"
+    if not lines:
+        return f"한 원단위({area})를 모든 용도의 계획 연면적에 적용했습니다. 용도별 원단위는 쓰지 않았습니다"
+    seen, parts = set(), []
+    for line in lines:
+        key = (line.get("use_label"), line.get("kwh_per_m2"))
+        if key not in seen:
+            seen.add(key)
+            parts.append(f"{line.get('use_label')} {line.get('kwh_per_m2'):,.2f}")
+    return (f"용도별 원단위로 계산했습니다(kWh/m²·년): {' · '.join(parts)}. 상업 · 업무 · 판매 · 교육 · 의료·복지는 건축HUB 계측 지번의 "
+            f"용도별 값, 주거 등은 구역 원단위({area})")
+
+
 def plan_emission_block(effort: dict[str, Any] | None, facts: list[dict[str, Any]]) -> dict[str, Any]:
     if not effort or not effort.get("available") or not effort.get("targets"):
         return _blank("NO_BASIS", (effort or {}).get("reason"), data_class="SCENARIO", net_added_kgco2eq=None)
@@ -103,14 +124,14 @@ def plan_emission_block(effort: dict[str, Any] | None, facts: list[dict[str, Any
             "new_load_kwh": effort.get("new_load_kwh"), "removed_load_kwh": effort.get("removed_load_kwh"),
             "net_added_kwh": added["net_added_kwh"], "net_added_kgco2eq": added["net_added_kgco2eq"], "bau_kgco2eq": effort.get("bau_kgco2eq"),
             "baseline_year": effort.get("baseline_year"),
-            "intensity_note": f"한 원단위({effort.get('basis_label')} {effort.get('intensity_kwh_per_m2'):,.2f} kWh/m²·년)를 모든 용도의 계획 연면적에 적용했습니다. 용도별 원단위는 쓰지 않았습니다",
+            "intensity_note": _intensity_note(effort),
             "text": _effort_text(facts, "effort_added") or _effort_text(facts, "effort_added_none")}
 
 
 def reduction_block(effort: dict[str, Any] | None) -> dict[str, Any]:
     if not effort or not effort.get("available"):
         return _blank("NO_BASIS", (effort or {}).get("reason"), data_class="SCENARIO")
-    keys = ("target_pct", "targets", "measure_links", "measure_links_note", "recommended", "mix", "pv_yield")
+    keys = ("target_pct", "targets", "measure_links", "measure_links_note", "recommended", "mix", "pv_yield", "region_context", "measure_estimates", "combinations", "combinations_reason")
     return {"status": "OK", "reason": None, "data_class": "SCENARIO", "scope": "electricity", **{k: effort.get(k) for k in keys}}
 
 
@@ -334,5 +355,7 @@ def evaluate(body: BundleIn, request: Request) -> dict[str, Any]:
                      "floors": plan.get("floors"), "building_count": plan.get("building_count"), "footprint_per_building": plan.get("footprint_per_building"),
                      "footprint_sum_m2": footprint, "footprint_basis": (effort or {}).get("plan_roof_basis"), "grid_ids": grid_ids, "grid_count": len(grid_ids),
                      "site": body.site.model_dump() if body.site else None,
+                     # 2026-11-25(계획 v3 D): 녹지 면적은 넣은 때만 되돌려 적음(안 넣으면 응답이 전과 같음)
+                     **({"green_area_m2": plan["green_area_m2"]} if plan.get("green_area_m2") else {}),
                      "not_used_by": {"change_model": ["floors", "building_count", "footprint_per_building"], "intensity": ["use", "dwellings"]}},
             "analysis": analysis, "blocks": blocks, "scopes": SCOPES, "facts": facts, "timing_s": timing}

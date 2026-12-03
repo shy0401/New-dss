@@ -131,7 +131,10 @@ def _summary(rows: list[dict[str, str]]) -> dict[str, Any]:
     return {"rows": len(rows), "sources": len({r["출처_주소"].strip() for r in rows if r["출처_주소"].strip()}),
             "grades": [{"grade": g, "label": GRADE_LABEL[g], "rows": grades[g]} for g in GRADE_LABEL if grades.get(g)],
             "exclusion": [{"value": k, "rows": n} for k, n in exc.most_common()],
-            "reasons": [{"reason": k, "rows": n} for k, n in reasons.most_common()]}
+            "reasons": [{"reason": k, "rows": n} for k, n in reasons.most_common()],
+            # 2026-11-25(계획 v3 A): 원문과 대조한 행 · 같은 조건 비교 행 — 근거의 깊이를 행 수와 따로 보이려고
+            "checked_rows": sum(1 for r in rows if (r.get("원문_대조") or "").strip() not in ("", "안 함")),
+            "same_condition_rows": sum(1 for r in rows if r.get("같은_조건_비교") == "예")}
 
 
 @lru_cache(maxsize=1)
@@ -158,7 +161,7 @@ def evidence_summary() -> dict[str, Any]:
     groups.sort(key=lambda g: (order.get(g["exclusion"][0]["value"], 9), -g["rows"]))
     return {"rows": len(rows), "by_measure": {k: _summary(v) for k, v in by_tool.items()}, "unlinked_groups": groups,
             "grade_labels": GRADE_LABEL,
-            "note": "행 수는 독립된 근거 수가 아닙니다(같은 출처가 여러 행). 출처 수는 출처 주소가 다른 것만 셉니다. 근거표는 감축 수단을 고르는 판단 근거이고, 행의 값을 계획안에 곱하지 않습니다."}
+            "note": "행 수는 독립된 근거 수가 아닙니다(같은 출처가 여러 행). 출처 수는 출처 주소가 다른 것만 셉니다. 근거표는 감축 수단을 고르는 판단 근거이고, 행의 값을 계획안의 값(감축 값 · 목표 · 추천 방안)에 곱하지 않습니다. 원문 대조된 구간 일부만 추정 범위로 따로 냅니다(2026-11-25)."}
 
 
 # ---- (나) 지역 기후 · 계획 가이드 ------------------------------------------------------------

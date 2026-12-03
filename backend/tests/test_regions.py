@@ -105,42 +105,20 @@ def test_scope_keeps_legacy_rows_for_the_original_region_only():
     assert jeonju.owns_sgis("3501151000") and not jeonju.owns_sgis("3101151000")
 
 
-def test_legal_clause_of_the_original_region_lists_its_own_codes_when_known():
-    """2026-12-03: the same rows as NOT IN (every code no other region claims), as an index-friendly IN list."""
+def test_default_region_energy_clause_uses_its_own_codes():
+    """2026-11-24: NOT IN (all other regions) read the whole energy table; the default region now selects its own codes
+    (on the PC both picked the same rows: energy_monthly has no unclaimed legacy code). Without own codes the legacy
+    NOT IN rule stays."""
     from sqlalchemy import column
+    jeonju = Scope("52110", "전북특별자치도 전주시", "전주시", frozenset({"cell_1_1"}), ("52111", "52113"), ("35011",), None, None, None, "READY", True,
+                   foreign_legal=("41111", "41113"))
+    legacy = Scope("52110", "전북특별자치도 전주시", "전주시", frozenset(), (), (), None, None, None, "READY", True, foreign_legal=("41111",))
+    alone = Scope("52110", "전북특별자치도 전주시", "전주시", frozenset(), (), (), None, None, None, "READY", True)
     col = column("sigungu_code")
-    jeonju = Scope("52110", "전북특별자치도 전주시", "전주시", frozenset(), ("52111", "52113"), (), None, None, None, "READY", True,
-                   foreign_legal=("41111", "41113"), foreign_sgis=())
-    assert "NOT IN" in str(jeonju.legal_clause(col))
-    known = Scope("52110", "전북특별자치도 전주시", "전주시", frozenset(), ("52111", "52113"), (), None, None, None, "READY", True,
-                  foreign_legal=("41111", "41113"), foreign_sgis=(), own_legal=("45111", "52111", "52113"))
-    clause = str(known.legal_clause(col))
-    assert " IN " in clause and "NOT IN" not in clause
-    suwon = Scope("41110", "경기도 수원시", "수원시", frozenset(), ("41110", "41111", "41113"), (), None, None, None, "PARTIAL", False)
-    assert "NOT IN" not in str(suwon.legal_clause(col))
-
-
-def test_default_own_legal_is_the_table_codes_minus_the_other_regions(monkeypatch):
-    """The codes the energy table holds, without those of the other study regions; counted once per data-source state."""
-    from types import SimpleNamespace
-    import app.quality as quality
-
-    monkeypatch.setattr(regions, "_OWN_LEGAL", {})
-    monkeypatch.setattr(quality, "quality_stamp", lambda db: "s1")
-    calls = []
-
-    def execute(stmt):
-        calls.append(str(stmt))
-        return SimpleNamespace(all=lambda: [("41111",), ("45111",), ("52111",), ("52113",), (None,)])
-
-    bind = object()
-    db = SimpleNamespace(get_bind=lambda: bind, execute=execute, rollback=lambda: None)
-    assert regions.default_own_legal(db, ("41111", "41113")) == ("45111", "52111", "52113")
-    assert regions.default_own_legal(db, ("41111", "41113")) == ("45111", "52111", "52113")
-    assert len(calls) == 1  # the second ask is answered from memory
-    monkeypatch.setattr(quality, "quality_stamp", lambda db: "s2")  # a finished collection
-    regions.default_own_legal(db, ("41111", "41113"))
-    assert len(calls) == 2
+    sql = lambda clause: str(clause.compile(compile_kwargs={"literal_binds": True}))
+    assert sql(jeonju.legal_clause(col)) == "sigungu_code IN ('52111', '52113')"
+    assert sql(legacy.legal_clause(col)) == "(sigungu_code NOT IN ('41111'))"
+    assert alone.legal_clause(col) is None
 
 
 def test_short_name():
