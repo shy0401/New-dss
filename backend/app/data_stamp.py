@@ -31,8 +31,8 @@ def table_stamp(db: Any, names: tuple[str, ...] | list[str]) -> str | None:
     try:
         if db.get_bind().dialect.name != "postgresql":
             return None
-        db.execute(text("SELECT pg_stat_clear_snapshot()"))
-        started = db.scalar(text("SELECT extract(epoch FROM pg_postmaster_start_time())"))
+        # one round trip; the clear runs before the counters are read (a statement of its own, below)
+        started = db.execute(text("SELECT extract(epoch FROM pg_postmaster_start_time()), pg_stat_clear_snapshot()")).first()[0]
         rows = {r[0]: r[1:] for r in db.execute(text(
             "SELECT relname, n_tup_ins, n_tup_upd, n_tup_del, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = ANY(:names)"),
             {"names": list(names)})}

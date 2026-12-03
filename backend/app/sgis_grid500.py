@@ -296,28 +296,30 @@ _CACHE: dict[Any, Any] = {}
 COVERAGE_TTL = 300  # a CLI import in another process shows up here within 5 minutes
 # then kept while the table is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
 from .data_stamp import StampedMemo  # noqa: E402
-# an empty summary (no rows yet, or a failed read) is not kept: it is asked again next time (accuracy re-check 2026-12-03)
-_COVERAGE = StampedMemo(("sgis_grid500_values",), COVERAGE_TTL, slots=1, keep=lambda summary: summary["rows"] > 0)
+# a failed read is not kept (asked again next time); an empty table is (accuracy re-check 2026-12-03)
+_COVERAGE = StampedMemo(("sgis_grid500_values",), COVERAGE_TTL, slots=1, keep=lambda read: read[0])
 
 
 def coverage(db: Any) -> dict[str, Any]:
     """Years loaded, row counts and which themes each year has (cached until the next import)."""
-    return _COVERAGE.get(db, "coverage", lambda: _read_coverage(db))
+    return _COVERAGE.get(db, "coverage", lambda: _read_coverage(db))[1]
 
 
-def _read_coverage(db: Any) -> dict[str, Any]:
+def _read_coverage(db: Any) -> tuple[bool, dict[str, Any]]:
+    """(read without error, summary); the summary of a failed read is the empty one, as before."""
+    ok = True
     try:
         rows = db.execute(select(SgisGrid500Value.year, func.count(), func.count(SgisGrid500Value.population), func.count(SgisGrid500Value.households),
                                  func.count(SgisGrid500Value.housing), func.count(SgisGrid500Value.workers))
                           .group_by(SgisGrid500Value.year).order_by(SgisGrid500Value.year)).all()
     except Exception:  # noqa: BLE001 - table not created yet
         db.rollback()
-        rows = []
+        rows, ok = [], False
     years = [{"year": y, "cells": n, "population": p, "households": h, "housing": ho, "workers": w} for y, n, p, h, ho, w in rows]
     summary = {"years": years, "rows": sum(y["cells"] for y in years), "first_year": years[0]["year"] if years else None,
                "last_year": years[-1]["year"] if years else None, "last_cells": years[-1]["cells"] if years else 0,
                "base_year": next((y["year"] for y in years if y["year"] >= 2015 and y["population"]), None), "source": SOURCE_TEXT}
-    return summary
+    return ok, summary
 
 
 def latest_year(db: Any) -> int | None:

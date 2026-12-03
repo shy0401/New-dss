@@ -754,7 +754,8 @@ def _parcel_grid(db: Any, grid_ids: Any = None) -> dict[str, str]:
 REGISTER_AREA_TTL = 300.0  # seconds, the same five minutes as the area inputs (new register rows show up)
 # then kept while the register is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
 from .data_stamp import StampedMemo  # noqa: E402
-_REGISTER_AREA_CACHE = StampedMemo(("building_register",), REGISTER_AREA_TTL, slots=16, keep=bool)
+# a failed read (None) is not kept; a region whose register has no rows ({}) is (2026-12-03 accuracy-safe: it was re-read)
+_REGISTER_AREA_CACHE = StampedMemo(("building_register",), REGISTER_AREA_TTL, slots=16, keep=lambda area: area is not None)
 
 
 def _register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
@@ -763,11 +764,16 @@ def _register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
     2026-11-23 (speed): the area inputs call this once per year (6 times) with the same codes and it read the whole
     register of the region each time (26 of 38 s for 수원's first analysis). The areas do not depend on the year, so one
     read is kept for REGISTER_AREA_TTL, then while the register is unchanged."""
+    return _register_area_or_none(db, sigungu_codes) or {}
+
+
+def _register_area_or_none(db: Any, sigungu_codes: Any = None) -> dict[str, float] | None:
+    """As ``_register_area``, None when the register could not be read (callers that keep results apart from failures)."""
     key = None if sigungu_codes is None else tuple(sorted(sigungu_codes))
     return _REGISTER_AREA_CACHE.get(db, key, lambda: _read_register_area(db, sigungu_codes))
 
 
-def _read_register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
+def _read_register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float] | None:
     try:
         from .official import BuildingRegister, register_areas, register_attributes
         area: dict[str, float] = {}
@@ -795,7 +801,7 @@ def _read_register_area(db: Any, sigungu_codes: Any = None) -> dict[str, float]:
         return area
     except Exception:  # noqa: BLE001
         db.rollback()
-        return {}
+        return None  # failed read: _register_area gives {} as before, the memo and the disk copy do not keep it
 
 
 def summarize_parcels(parcels: list[dict[str, Any]], grid_of: dict[str, str], area_of: dict[str, float]) -> dict[str, dict[str, Any]]:
@@ -910,12 +916,12 @@ def grid_building_energy(db: Any, year: int, grid_ids: Any = None) -> dict[str, 
                             "kwh": float(kwh) if kwh is not None else None})
         if len(_GRID_CACHE) >= _CACHE_SLOTS and key not in _GRID_CACHE:
             _GRID_CACHE.pop(next(iter(_GRID_CACHE)))
-        area_of = _register_area(db, sigungu)
-        _GRID_CACHE[key] = (stamp, summarize_parcels(parcels, grid_of, area_of))
+        area_of = _register_area_or_none(db, sigungu)
+        _GRID_CACHE[key] = (stamp, summarize_parcels(parcels, grid_of, area_of or {}))
         # the signal read before the rows: a change during the read leaves an older signal, so the copy is not used.
-        # Not kept on disk when the register read gave nothing for metered parcels (a failed read returns {}): the cells'
-        # floor areas would stay empty across restarts (accuracy re-check 2026-12-03)
-        if area_of or not parcels:
+        # Not kept on disk when the register could not be read: the cells' floor areas would stay empty across restarts
+        # (accuracy re-check 2026-12-03); a region without register rows is kept (nothing failed)
+        if area_of is not None:
             _grid_energy_save(key, signal, _GRID_CACHE[key])
     _CHECKED[key] = time.monotonic()
     return _GRID_CACHE[key][1]

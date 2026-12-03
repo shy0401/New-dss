@@ -9,6 +9,10 @@
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Iterator
+
 import copy
 import json
 import os
@@ -95,9 +99,34 @@ def _call(path: str, body: dict[str, Any] | None = None, timeout: float = 5.0) -
         return 0, None
 
 
+_ONE_STATUS: ContextVar[dict[str, Any] | None] = ContextVar("team_status_once", default=None)
+
+
+@contextmanager
+def one_status() -> Iterator[None]:
+    """Within: ``service_status`` asks the service once and gives that answer again (2026-12-03, accuracy-safe S5).
+
+    A bundle or report asked /status for its checks and again inside ``predict_area`` moments later in the same request.
+    Only those calls share the answer; every request still asks fresh (a time-based memo was taken back the same day:
+    right after the model became ready it could still say "training" and leave the change-model part out)."""
+    token = _ONE_STATUS.set({})
+    try:
+        yield
+    finally:
+        _ONE_STATUS.reset(token)
+
+
 def service_status() -> dict[str, Any]:
-    # Asked fresh every time (a 5-second memo of 2026-12-03 S5 was taken back the same day: right after the model became
-    # ready a report could still read "training" and leave its change-model part out, for a saving of a few ms)
+    held = _ONE_STATUS.get()
+    if held is not None and "answer" in held:
+        return dict(held["answer"])
+    out = _read_status()
+    if held is not None:
+        held["answer"] = out
+    return dict(out)
+
+
+def _read_status() -> dict[str, Any]:
     code, body = _call("/status", timeout=3.0)
     if code != 200 or not isinstance(body, dict):
         return {"status": "off", "reason": OFF}

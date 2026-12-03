@@ -138,7 +138,15 @@ def reduction_block(effort: dict[str, Any] | None) -> dict[str, Any]:
 def change_model_block(body: BundleIn, grid_ids: list[str], region: str | None, request: Request,
                        fallback_text: str | None) -> dict[str, Any]:
     """Checks before asking the service, then the service (SCENARIO). Not OK → null numbers, the reason, and the
-    intensity-based increase (②) as the fallback the screen shows instead."""
+    intensity-based increase (②) as the fallback the screen shows instead. The service's /status is asked once for the
+    checks and the prediction of this one request (team_model.one_status)."""
+    from . import team_model
+    with team_model.one_status():
+        return _change_model_block(body, grid_ids, region, request, fallback_text)
+
+
+def _change_model_block(body: BundleIn, grid_ids: list[str], region: str | None, request: Request,
+                        fallback_text: str | None) -> dict[str, Any]:
     from . import team_model
     from .team_grid import is_public, region_datasets
     fallback = {"block": "plan_emission", "text": fallback_text} if fallback_text else None

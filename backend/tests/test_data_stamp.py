@@ -68,20 +68,35 @@ def test_without_counters_only_the_fixed_time_applies_and_failed_reads_are_not_k
 
 def test_pooled_rows_are_read_again_when_the_regions_change(monkeypatch):
     """Accuracy re-check 2026-12-03: the rows a region pools come from its 법정 codes (or, without codes, from the codes the
-    other regions claim), so the memo is keyed by those codes and also watches study_regions."""
+    other regions claim), so the memo is keyed by exactly those codes; a status update of study_regions does not drop it."""
     from types import SimpleNamespace
     from app import service
-    assert service._POOLED_ROWS.tables == ("energy_monthly", "study_regions")
+    assert service._POOLED_ROWS.tables == ("energy_monthly",)
     reads = []
     monkeypatch.setattr(service, "_read_pooled_rows", lambda db, year, sc: reads.append(sc.legal_codes) or [])
     db = SimpleNamespace(get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="sqlite")))
-    service._pooled_rows(db, 2024, SimpleNamespace(code="X", legal_codes=("52111",)))
-    service._pooled_rows(db, 2024, SimpleNamespace(code="X", legal_codes=("52111",)))
-    service._pooled_rows(db, 2024, SimpleNamespace(code="X", legal_codes=("52111", "52113")))
-    assert reads == [("52111",), ("52111", "52113")]
+    def sc(legal, foreign=()):
+        return SimpleNamespace(code="X", is_default=not legal, legal_codes=legal, foreign_legal=foreign)
+    service._pooled_rows(db, 2024, sc(("52111",)))
+    service._pooled_rows(db, 2024, sc(("52111",)))
+    service._pooled_rows(db, 2024, sc(("52111", "52113")))
+    service._pooled_rows(db, 2024, sc((), ("11110",)))
+    service._pooled_rows(db, 2024, sc((), ("11110",)))
+    service._pooled_rows(db, 2024, sc((), ("11110", "26440")))  # another region claimed its codes
+    assert reads == [("52111",), ("52111", "52113"), (), ()]
 
 
-def test_an_empty_or_failed_coverage_read_is_not_kept(monkeypatch):
-    """Accuracy re-check 2026-12-03: a failed read gives an empty summary; it is asked again instead of being kept."""
+def test_a_failed_coverage_read_is_not_kept_an_empty_table_is(monkeypatch):
+    """Accuracy re-check 2026-12-03: a failed read gives the empty summary as before and is asked again; an empty table
+    (read without error) is kept like any other answer."""
     from app import sgis_grid500
-    assert sgis_grid500._COVERAGE.keep({"rows": 0}) is False and sgis_grid500._COVERAGE.keep({"rows": 12}) is True
+
+    class Broken:
+        def execute(self, *a, **k):
+            raise RuntimeError("no table")
+
+        def rollback(self):
+            pass
+    ok, summary = sgis_grid500._read_coverage(Broken())
+    assert ok is False and summary["rows"] == 0
+    assert sgis_grid500._COVERAGE.keep((False, summary)) is False and sgis_grid500._COVERAGE.keep((True, summary)) is True
