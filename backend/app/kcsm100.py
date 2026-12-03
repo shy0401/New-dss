@@ -435,10 +435,23 @@ def area_block(area: dict[str, Any], kcsm: dict[str, Any] | None, building_energ
     grid_ids = set(area.get("grid_ids") or [])
     geometry = area.get("geometry") if area.get("type") in ("admin", "polygon", "circle") else None
     if inside is None:
-        from .area import point_in_geometry as inside_fn
+        from .area import _polygons, point_in_geometry as inside_fn
+        # Same answers, fewer ray casts (2026-12-03, report 9.8 s → see records): every year tests the same cell centers
+        # against the same outline, so each point is cast once; a point outside the outline's box (+1e-7°, far above float
+        # rounding) is outside for ray casting too, so it is not cast at all.
+        rings = [poly[0] for poly in _polygons(geometry) if poly and poly[0]]
+        box = (min(p[0] for r in rings for p in r) - 1e-7, max(p[0] for r in rings for p in r) + 1e-7,
+               min(p[1] for r in rings for p in r) - 1e-7, max(p[1] for r in rings for p in r) + 1e-7) if rings else None
+        seen: dict[tuple[float, float], bool] = {}
 
         def inside(lon: float, lat: float, geom: dict[str, Any] | None) -> bool:
-            return inside_fn(lon, lat, geom)
+            if geom is not geometry:
+                return inside_fn(lon, lat, geom)
+            hit = seen.get((lon, lat))
+            if hit is None:
+                hit = box is not None and box[0] <= lon <= box[1] and box[2] <= lat <= box[3] and inside_fn(lon, lat, geom)
+                seen[(lon, lat)] = hit
+            return hit
     years_out: dict[int, dict[str, Any]] = {}
     previous: dict[str, float | None] = {}
     for year in sorted(kcsm["years"]):

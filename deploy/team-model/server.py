@@ -63,6 +63,12 @@ CASE_WEIGHTS = os.environ.get("TEAM_CASE_WEIGHTS", "developments")
 # empty-land cells from the empty state (R-c) instead of leaving them out
 AREA_NEAREST_YEAR = os.environ.get("TEAM_AREA_NEAREST_YEAR", "off") == "on"  # off: §43 rule 2 not met (sum ratio 0.044 off 1 vs 0.036 when left out)
 AREA_EMPTY_LAND = os.environ.get("TEAM_AREA_EMPTY_LAND", "on") == "on"
+# on (default, 2026-12-03 finals speed): the rows a request asks the 20 change models about (each cell's pair input and
+# the 8 attribution variants) are collected first and predicted together, one call per model instead of one per row
+# (17 cells: 3,060 calls → 20, 14 s → see records). Trees read each row on its own, so the answers are the same numbers;
+# a probe row is compared before the answers are used, and any mismatch or unusual input runs the cells one by one.
+# off: one by one as before.
+BATCH_PREDICT = os.environ.get("TEAM_BATCH_PREDICT", "on") == "on"
 _INPUT_SOURCES: dict[str, Any] = {}
 _CODE: dict[str, Path] = {}
 _ELEC, _GAS, _HEAT = "elec_tco2e_total", "gas_tco2e_total", "heat_tco2e_total"
@@ -501,7 +507,7 @@ def predict(body: dict[str, Any], context: tuple[Any, str, Any] | None = None) -
     if not code.isdigit() or len(code) != 5 or not isinstance(plans, list) or not 1 <= len(plans) <= MAX_PLANS:
         raise ValueError(f"region(5자리 코드)과 plans(1~{MAX_PLANS}개)가 필요합니다")
     ctx, dataset, region = context or cell_context(code)
-    results = []
+    paths = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, plan in enumerate(plans):
             grid = grid_id_of(ctx.cell_table, int(plan["x"]), int(plan["y"]), region)
@@ -518,14 +524,101 @@ def predict(body: dict[str, Any], context: tuple[Any, str, Any] | None = None) -
                 doc["zone"] = str(plan["zone"])
             path = Path(tmp) / f"plan_{i + 1}.yaml"
             path.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
-            result = P._predict_one(ctx, path, settings, change)
-            results.append(result)
+            paths.append(path)
+        results = predict_paths(P, ctx, paths, settings, change)
     out: dict[str, Any] = {"dataset": dataset, "cell_table": TRAIN if region else dataset, "train": TRAIN, "snapshot": STATE["snapshot"],
                            "results": [dict(asdict(r), describe=P.describe(r)) for r in results], "combined": None}
     if len(results) > 1:
         combined = P.combine(results, P.load_unit_bands(_CTX["trained"].train_folder), change)
         out["combined"] = dict(asdict(combined), describe=P.describe_combined(combined))
     return out
+
+
+def _change_models(fitted: Any) -> list[Any]:
+    """The fitted change models a prediction asks: the total's seeds, then each source's seeds."""
+    return [*fitted.total, *(m for models in fitted.sources.values() for m in models)]
+
+
+def _float_rows(frame: Any, columns: Any) -> Any | None:
+    """The numbers sklearn reads from ``frame`` (its check turns a frame of numbers into float64, NA into NaN); None when
+    the frame is not the model's columns or not plain numbers, and then nothing is batched."""
+    import numpy
+    import pandas
+
+    if list(frame.columns) != list(columns):
+        return None
+    if not all(pandas.api.types.is_numeric_dtype(t) or pandas.api.types.is_bool_dtype(t) for t in frame.dtypes):
+        return None
+    try:
+        return frame.to_numpy(dtype=numpy.float64, na_value=numpy.nan)
+    except (TypeError, ValueError):
+        return None
+
+
+def predict_paths(P: Any, ctx: Any, paths: list[Path], settings: Any, change: Any) -> list[Any]:
+    """``P._predict_one`` for each plan file, with the model rows of all of them predicted together (``BATCH_PREDICT``).
+
+    Pass 1 runs every cell with the models answering 0 and keeps each row they were asked about; the rows go through each
+    model once; pass 2 runs every cell again and the models answer from that table. Nothing the cells compute before asking
+    depends on an answer, so pass 2 asks for the same rows; a row not in the table is predicted on its own. Runs under
+    ``_PREDICT_LOCK`` (the handler), so swapping the models' ``predict`` is not seen by another request."""
+    def each() -> list[Any]:
+        return [P._predict_one(ctx, path, settings, change) for path in paths]
+
+    fitted = getattr(ctx, "fitted", None)
+    models = _change_models(fitted) if fitted is not None else []
+    if not BATCH_PREDICT or len(paths) < 2 or not models or any(getattr(m, "_preprocessor", None) is not None for m in models):
+        return each()  # one cell, or categorical inputs (sklearn encodes those itself): nothing to gain or not plain numbers
+    import numpy
+    import pandas
+
+    columns = fitted.columns
+    seen: dict[bytes, Any] = {}
+    probe: list[Any] = []
+    plain = [True]
+
+    def record(frame: Any) -> Any:
+        rows = _float_rows(frame, columns)
+        if rows is None:
+            plain[0] = False
+        else:
+            probe[:] = probe or [frame]
+            for row in rows:
+                seen.setdefault(row.tobytes(), row)
+        return numpy.zeros(len(frame))
+
+    try:
+        for m in models:
+            m.predict = record
+        each()
+    finally:
+        for m in models:
+            vars(m).pop("predict", None)
+    if not plain[0] or not seen:
+        return each()
+    keys = list(seen)
+    table = pandas.DataFrame(numpy.vstack([seen[k] for k in keys]), columns=columns)
+    answers = [dict(zip(keys, m.predict(table))) for m in models]
+    probe_rows = _float_rows(probe[0], columns)
+    for m, got in zip(models, answers):  # the batched answer of a row must be the number it gets on its own
+        if not numpy.array_equal(m.predict(probe[0]), numpy.array([got[r.tobytes()] for r in probe_rows])):
+            return each()
+
+    def answer(m: Any, got: dict[bytes, Any]) -> Any:
+        def predict(frame: Any) -> Any:
+            rows = _float_rows(frame, columns)
+            if rows is None or any(r.tobytes() not in got for r in rows):
+                return type(m).predict(m, frame)
+            return numpy.array([got[r.tobytes()] for r in rows])
+        return predict
+
+    try:
+        for m, got in zip(models, answers):
+            m.predict = answer(m, got)
+        return each()
+    finally:
+        for m in models:
+            vars(m).pop("predict", None)
 
 
 def split_equal(items: list[dict[str, Any]], k: int) -> list[dict[str, Any]]:

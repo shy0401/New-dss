@@ -237,3 +237,55 @@ def test_saved_model_is_reused_only_while_every_input_is_the_same(tmp_path, monk
     assert sorted(p.name for p in (tmp_path / "cache").glob("model_*.pkl")) == ["model_k2.pkl"]  # only the current one kept
     (tmp_path / "cache" / "model_k2.pkl").write_bytes(b"broken")
     assert server.load_model("k2") is None and server.STATE["model_cache"]["state"] == "load_error"
+
+
+@pytest.mark.skipif(not TEAM_SERVER.exists(), reason="deploy/team-model/server.py가 없음(api 컨테이너에는 backend/만 들어 있음)")
+def test_service_predicts_the_rows_of_all_cells_together_with_the_same_answers(monkeypatch):
+    """2026-12-03 (finals speed): the model rows of every cell go through each model once, and every answer is the number
+    the cells get one by one; an input sklearn would not read as plain numbers runs the cells one by one."""
+    import importlib.util
+    from types import SimpleNamespace
+
+    numpy = pytest.importorskip("numpy")
+    pandas = pytest.importorskip("pandas")
+    spec = importlib.util.spec_from_file_location("team_server", TEAM_SERVER)
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    columns = pandas.Index(["floor_before", "floor_delta", "gas_delta"])
+
+    class Tree:  # stands in for a fitted HistGradientBoostingRegressor: every row answered on its own
+        def __init__(self, w):
+            self.w, self.calls = numpy.array(w), 0
+
+        def predict(self, frame):
+            self.calls += 1
+            x = frame.to_numpy(dtype=float)
+            return x @ self.w + numpy.sin(x).sum(axis=1) / 3
+
+    fitted = SimpleNamespace(columns=columns, total=[Tree([1, 2, 3]), Tree([1.5, 2, 2.5])],
+                             sources={"elec": [Tree([0.5, 1, 0])], "gas": [Tree([0, 1, 2.5])]})
+
+    def predict_one(ctx, path, settings, change):  # like the team's: the pair input, then the attribution variants
+        row = pandas.DataFrame([path], columns=columns)
+        if settings == "object":
+            row = row.astype({"gas_delta": object})
+        variants = [row, row.assign(floor_delta=0.0, gas_delta=0.0), row.assign(gas_delta=0.0), row.assign(floor_delta=0.0)]
+        total = [float(numpy.mean([m.predict(v) for m in ctx.fitted.total], axis=0)[0]) for v in variants]
+        sources = {k: float(numpy.mean([m.predict(row) for m in ms], axis=0)[0]) for k, ms in ctx.fitted.sources.items()}
+        return total, sources
+
+    P, ctx = SimpleNamespace(_predict_one=predict_one), SimpleNamespace(fitted=fitted)
+    paths = [[1200.5, 300.25, -0.1], [0.0, 9000.0, 0.0], [1200.5, 300.25, -0.1], [55.5, 0.0, 7.0]]  # one row asked twice
+    models = server._change_models(fitted)
+    monkeypatch.setattr(server, "BATCH_PREDICT", False)
+    one_by_one = server.predict_paths(P, ctx, paths, None, None)
+    calls = [m.calls for m in models]
+    monkeypatch.setattr(server, "BATCH_PREDICT", True)
+    together = server.predict_paths(P, ctx, paths, None, None)
+    assert together == one_by_one
+    assert [m.calls - c for m, c in zip(models, calls)] == [2, 2, 2, 2]  # the table once, the probe row once
+    assert all("predict" not in vars(m) for m in models)  # the models' own predict is back
+    calls = [m.calls for m in models]
+    assert server.predict_paths(P, ctx, paths, "object", None) == one_by_one  # not plain numbers → one by one
+    assert [m.calls - c for m, c in zip(models, calls)] == [16, 16, 4, 4]
+    assert server.predict_paths(P, ctx, paths[:1], None, None) == one_by_one[:1]  # one cell: nothing to batch
