@@ -370,7 +370,8 @@ def create_area_report(request: AreaReportInput, http: Request) -> dict[str, Any
     with Session() as db:
         db.add(DecisionReport(id=rid, snapshot=snapshot))
         db.commit()
-    return {"id": rid, **snapshot}
+    # 핵심 결과는 응답에만 얹는다(저장 기록 · 근거 해시는 그대로). 화면이 수치 카드로 먼저 보여 준다
+    return {"id": rid, **snapshot, "key_results": key_view(snapshot)}
 
 
 @router.get("")
@@ -405,7 +406,7 @@ def get_area_report(report_id: str, http: Request = None) -> dict[str, Any]:  # 
         if not r or r.snapshot.get("kind") != "AREA":
             raise HTTPException(404, "지역 보고서를 찾을 수 없습니다")
         snapshot = public_view(r.snapshot) if http is not None and is_public(http) else r.snapshot
-        return {"id": r.id, **snapshot}
+        return {"id": r.id, **snapshot, "key_results": key_view(snapshot)}
 
 
 def _t(kg: float | None) -> str:
@@ -484,18 +485,62 @@ HTML_SECTIONS = (
 )
 
 HTML_STYLE = """
-:root{--ink:#1d2430;--muted:#5b6575;--line:#d5dae2;--soft:#f3f5f8;--accent:#1f5f8b}
-*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:14px/1.6 'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 24px 48px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
-.meta{color:var(--muted);font-size:12.5px}.bar{display:flex;gap:8px;justify-content:flex-end;margin-bottom:16px}
-.bar button{font:inherit;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--soft);cursor:pointer}
-table{width:100%;border-collapse:collapse;margin:8px 0;font-size:12.5px}th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
-th{background:var(--soft);font-weight:600}td.num{text-align:right;font-variant-numeric:tabular-nums}
-.key th{width:38%}.key td{font-weight:600}.note{color:var(--muted);font-size:12.5px}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
-.badge{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:10px;background:var(--soft);border:1px solid var(--line);margin-left:6px}
-footer{margin-top:28px;font-size:11.5px;color:var(--muted);word-break:break-all}
-@media print{.bar{display:none}main{padding:0}h2{break-after:avoid}table,li{break-inside:avoid}@page{size:A4;margin:16mm 14mm}}
+:root{--bg:#F3F3EE;--panel:#FFFFFF;--sunk:#ECEBE4;--ink:#1C2622;--ink2:#505B55;--ink3:#5E6761;--line:#D9D7CE;--line2:#BDBAAE;--accent:#2F5D50;--on-accent:#FFFFFF}
+@media screen{:root[data-theme="dark"]{color-scheme:dark;--bg:#101419;--panel:#1C232B;--sunk:#222C35;--ink:#E1EAF0;--ink2:#A1B2BF;--ink3:#8C9CAB;--line:#303D48;--line2:#455462;--accent:#25C7B5;--on-accent:#06201D}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 'Pretendard Variable','Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:920px;margin:16px auto 40px;padding:24px 28px 28px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.kicker{margin:0;color:var(--ink3);font-size:12px}
+h1{font-size:22px;line-height:1.35;margin:2px 0 4px}h2{font-size:16px;margin:22px 0 8px;padding:0 0 4px 8px;border-bottom:1px solid var(--line);box-shadow:inset 3px 0 0 var(--accent)}
+p{margin:6px 0}.meta{color:var(--ink2);font-size:12.5px}.bar{display:flex;gap:8px;flex:none}
+.bar button{font:inherit;font-size:13px;font-weight:500;height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:var(--ink2);cursor:pointer;white-space:nowrap}
+.bar button.main{border-color:var(--accent);background:var(--accent);color:var(--on-accent);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:8px;margin:8px 0}
+.tile{padding:10px 12px;border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:6px;background:var(--sunk);break-inside:avoid}
+.tile span{display:block;color:var(--ink2);font-size:12px;line-height:1.4}.tile b{display:block;margin-top:2px;font-size:18px;font-weight:700;line-height:1.3}
+.key{margin:8px 0 0;display:grid;gap:0;border-top:1px solid var(--line)}.key div{display:grid;grid-template-columns:minmax(150px,26%) 1fr;gap:12px;padding:6px 2px;border-bottom:1px solid var(--line)}
+.key dt{color:var(--ink2);font-size:12.5px}.key dd{margin:0;font-weight:600;font-size:13px}
+.tw{overflow-x:auto;margin:8px 0;border:1px solid var(--line);border-radius:6px}table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}tr:last-child>td,tr:last-child>th{border-bottom:0}
+thead th{background:var(--sunk);color:var(--ink2);font-weight:600}tbody th{font-weight:600}td.num{text-align:right}
+.note{color:var(--ink3);font-size:12.5px}ul{padding-left:18px;margin:6px 0}li{margin:3px 0}
+.badge{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);color:var(--ink2);margin-left:6px}
+footer{margin-top:22px;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+@media (max-width:600px){main{margin:0;padding:16px;border:0;border-radius:0}.head{flex-direction:column}.key div{grid-template-columns:1fr;gap:0}}
+@media print{body{background:#fff}.bar{display:none}main{max-width:none;margin:0;padding:0;border:0}.tw{overflow:visible}h2{break-after:avoid}table,li,.tile{break-inside:avoid}
+.tile,thead th,.badge{print-color-adjust:exact;-webkit-print-color-adjust:exact}@page{size:A4;margin:16mm 14mm}}
 """
+
+
+# 보고서에 적는 재현 정보(기준 문서 6절, 2026-12-02): 근거 SHA-256과 내부 코드는 저장 기록(스냅숏)에만 남기고,
+# 읽는 사람에게는 화면과 같은 짧은 보고서 번호(ID 앞 8자)와 작성 방식의 우리말 이름을 적는다.
+MODE_LABEL = {"TEMPLATE": "검증된 서식 문장", "LOCAL_SLM_NARRATIVE": "로컬 AI 문장 (숫자 검증 통과)", "TEMPLATE_FALLBACK": "로컬 AI 문장 불채택 → 검증된 서식"}
+
+
+def report_number(s: dict[str, Any]) -> str:
+    return str(s.get("id") or "")[:8]
+
+
+def mode_label(s: dict[str, Any]) -> str:
+    mode = str((s.get("summary") or {}).get("mode") or "")
+    return MODE_LABEL.get(mode, "검증된 서식 문장" if mode.startswith("TEMPLATE") else mode)
+
+
+# 인쇄 · PDF용 보기가 도구의 화면 설정을 따르게 한다(같은 주소라 저장된 설정을 읽을 수 있음). 값은 프런트 lib/uiPrefs.ts의 저장 키와 같다.
+HTML_THEME_SCRIPT = ("(function(){var t='dark';try{var p=JSON.parse(localStorage.getItem('carbon-dss-ui-v2')||'null')||{};t=p.theme||'dark';"
+                     "if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}"
+                     "document.documentElement.dataset.theme=t==='light'?'light':'dark'})()")
+_FIGURE = re.compile(r"^[-+−]?[\d,]+(?:\.\d+)? tCO2eq/년$")
+
+
+def area_label_text(label: Any) -> str:
+    """구역 이름에서 격자 ID(cell_x_y)를 뺀다(디자인 기준 4.8). 이름이 ID뿐이면 '선택한 격자'."""
+    text = re.sub(r"\s{2,}", " ", re.sub(r"\s*cell_\d+_\d+", "", str(label or ""))).strip()
+    return text or "선택한 격자"
+
+
+def key_view(s: dict[str, Any]) -> list[dict[str, str]]:
+    """핵심 결과를 화면에 놓는 모양으로: 수치 하나인 줄은 'figure'(수치 카드), 문장인 줄은 'text'(줄). 값은 key_results 그대로다."""
+    return [{"label": k, "value": v, "kind": "figure" if _FIGURE.match(v) or v in ("추가 감축 불필요", "자료 없음") else "text"} for k, v in key_results(s)]
 
 
 def area_html(s: dict[str, Any]) -> str:
@@ -530,14 +575,22 @@ def area_html(s: dict[str, Any]) -> str:
         except ValueError:
             return str(value)[:19]
 
+    # 화면은 도구의 화면 설정(어둡게 · 밝게 · 기기 설정)을 따르고, 인쇄 · PDF는 늘 밝은 종이다(디자인 기준 7절, 2026-12-03)
     parts = [f"<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-             f"<title>{escape(s['title'])}</title><style>{HTML_STYLE}</style></head><body><main>",
-             "<div class=\"bar\"><button type=\"button\" onclick=\"window.print()\">인쇄 · PDF로 저장</button></div>",
-             f"<h1>{escape(s['title'])}</h1><p class=\"meta\">지역 {escape(s['area']['label'])} · 기간 {h['years'][0]}~{h['years'][-1]} · 작성 {escape(kst(s['created_at']))}"
-             f"<span class=\"badge\">운영 단계 1차 추정</span><span class=\"badge\">{escape(s['summary']['validation'])}</span></p>"]
-    key = key_results(s)
+             f"<title>{escape(s['title'])}</title><link rel=\"stylesheet\" href=\"/fonts/pretendard/pretendardvariable-dynamic-subset.css\">"
+             f"<style>{HTML_STYLE}</style><script>{HTML_THEME_SCRIPT}</script></head><body><main>",
+             "<div class=\"head\"><div><p class=\"kicker\">Carbon Urban DSS 지역 보고서</p>"
+             f"<h1>{escape(s['title'])}</h1><p class=\"meta\">지역 {escape(area_label_text(s['area']['label']))} · 기간 {h['years'][0]}~{h['years'][-1]} · 작성 {escape(kst(s['created_at']))}"
+             f"<span class=\"badge\">운영 단계 1차 추정</span><span class=\"badge\">{escape(s['summary']['validation'])}</span></p></div>",
+             "<div class=\"bar\"><button type=\"button\" onclick=\"var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'\">밝게 · 어둡게</button>"
+             "<button type=\"button\" class=\"main\" onclick=\"window.print()\">인쇄 · PDF로 저장</button></div></div>"]
+    key = key_view(s)
     if key:
-        parts.append("<h2>핵심 결과</h2><table class=\"key\"><tbody>" + "".join(f"<tr><th>{escape(k)}</th><td>{escape(v)}</td></tr>" for k, v in key) + "</tbody></table>")
+        tiles = [r for r in key if r["kind"] == "figure"]
+        rows = [r for r in key if r["kind"] != "figure"]
+        parts.append("<h2>핵심 결과</h2>"
+                     + ("<div class=\"tiles\">" + "".join(f"<div class=\"tile\"><span>{escape(r['label'])}</span><b>{escape(r['value'])}</b></div>" for r in tiles) + "</div>" if tiles else "")
+                     + ("<dl class=\"key\">" + "".join(f"<div><dt>{escape(r['label'])}</dt><dd>{escape(r['value'])}</dd></div>" for r in rows) + "</dl>" if rows else ""))
     if s["summary"].get("mode") == "LOCAL_SLM_NARRATIVE":
         parts.append("<h2>요약 (로컬 AI 문장, 숫자 검증 통과)</h2>" + "".join(f"<p>{escape(p)}</p>" for p in s["summary"]["paragraphs"]))
     for title, prefixes in HTML_SECTIONS:
@@ -636,9 +689,10 @@ def area_html(s: dict[str, Any]) -> str:
     limits = [h.get("factor_basis", ""), "관측이 없는 연도는 0이 아니라 자료 없음입니다. 행정동 통계는 격자·반경에 배분하지 않았습니다.",
               "운영 단계 1차 추정이며 법적 적합성이나 넷제로 달성을 판정하지 않습니다.", additionality_note(s)] + list((s.get("effort") or {}).get("assumptions") or [])
     parts.append("<h2>7. 자료 범위와 한계</h2><ul>" + "".join(f"<li>{escape(t)}</li>" for t in rest + [x for x in limits if x]) + "</ul>")
-    parts.append(f"<footer>재현 정보 · 근거 SHA256 {escape(s['evidence_hash'])} · 작성 방식 {escape(s['summary']['mode'])} — {escape(s['summary']['validation'])}"
+    parts.append(f"<footer>재현 정보 · 보고서 번호 {escape(report_number(s))} · 작성 방식 {escape(mode_label(s))} — {escape(s['summary']['validation'])}"
                  f" · 구역 선정 {escape(s['area'].get('method') or '')}</footer></main></body></html>")
-    return "".join(parts)
+    # 넓은 표는 좁은 화면에서 옆으로 밀어 보게 감싼다(인쇄에서는 그대로 펼침)
+    return "".join(parts).replace("<table>", "<div class=\"tw\"><table>").replace("</table>", "</table></div>")
 
 
 def area_markdown(s: dict[str, Any]) -> str:
@@ -727,7 +781,7 @@ def area_markdown(s: dict[str, Any]) -> str:
                   ("목표를 채웁니다." if rec["met"] else f"필요 감축량의 {rec['share_pct']:,.1f}%입니다.") + " 태양광은 남는 양을 10 kW 단위로 올려 채우되 계획 지붕 한도(건축면적 × 60% ÷ 10 m²/kW)까지만 세고, 넘는 몫은 남는 양으로 따로 적습니다(기준 문서 5.15)."]
     if s.get("effort") and s["effort"].get("available"):
         lines += ["## 감축 노력 계산의 가정"] + [f"- {a}" for a in s["effort"]["assumptions"]]
-    lines += ["## 재현 정보", f"근거 SHA256: {s['evidence_hash']}", f"작성 방식: {s['summary']['mode']} — {s['summary']['validation']}"]
+    lines += ["## 재현 정보", f"보고서 번호: {report_number(s)}", f"작성 방식: {mode_label(s)} — {s['summary']['validation']}"]
     return "\n\n".join(lines) + "\n"
 
 

@@ -51,7 +51,6 @@ FIELDS = ["population", "households", "area_km2", "density", "pop500", "pop500_b
 GHG_FIELDS = ("ghg_total", "ghg_building", "ghg_building_change_pct")
 ELEC_FIELDS = ("elec_total", "elec_building", "elec_building_change_pct", "elec_home_per_household")
 _MEMORY: dict[str, Any] = {}
-_DYNAMIC: dict[str, Any] = {}
 
 UNITS_SQL = """
 SELECT adm_code, adm_name, region_code, population, households, area_m2
@@ -450,18 +449,32 @@ def static(db: Any) -> dict[str, Any]:
     return value
 
 
-# --------------------------------------------------------------------------- dynamic part (every request, cheap)
-def dynamic(db: Any) -> dict[str, Any]:
-    """Region levels and where energy observations exist (cached one minute)."""
-    if _DYNAMIC.get("at", 0) > time.monotonic() - 60:
-        return _DYNAMIC["value"]
-    from .regions import StudyRegion, catalog, detail_level
-    levels: dict[str, dict[str, Any]] = {}
+# --------------------------------------------------------------------------- dynamic part
+_COUNTS: dict[str, Any] = {}
+
+
+def _observation_counts(db: Any) -> dict[str, dict[str, int]]:
+    """Complexes (K-apt) and metered buildings (건축HUB) per region. Two GROUP BYs over every energy row: minutes
+    with 24 million rows on a hard disk (2026-12-03), so kept until a data-source row changes (a finished
+    collection), in memory and on disk (docs/records/2026-12-03-default-region-codes.md)."""
+    from .quality import quality_stamp
+    from .regions import catalog
     try:
-        for r in db.scalars(select(StudyRegion)):
-            levels[r.code] = {"level": detail_level(r), "status": r.status, "grids": r.grid_count or 0}
+        stamp = quality_stamp(db)
     except Exception:  # noqa: BLE001
         db.rollback()
+        stamp = None
+    if stamp and _COUNTS.get("stamp") == stamp:
+        return _COUNTS["value"]
+    path = _disk("x").parent / "counts.json" if stamp and os.getenv("DATA_DIR") and not os.getenv("PYTEST_CURRENT_TEST") else None
+    if path is not None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data.get("stamp") == stamp:
+                _COUNTS.update(stamp=stamp, value=data["value"])
+                return data["value"]
+        except (OSError, ValueError, KeyError):
+            pass
     legal_to_region = {legal: r["code"] for r in catalog(db) for legal in r["legal_codes"]}
     kapt: dict[str, int] = {}
     building: dict[str, int] = {}
@@ -478,9 +491,30 @@ def dynamic(db: Any) -> dict[str, Any]:
                 building[region] = building.get(region, 0) + int(n)
     except Exception:  # noqa: BLE001 - tables missing (tests)
         db.rollback()
-    value = {"levels": levels, "kapt": kapt, "building": building}
-    _DYNAMIC.update(at=time.monotonic(), value=value)
+        return {"kapt": kapt, "building": building}
+    value = {"kapt": kapt, "building": building}
+    if stamp:
+        _COUNTS.update(stamp=stamp, value=value)
+        if path is not None:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"stamp": stamp, "value": value}, ensure_ascii=False), encoding="utf-8")
+            except OSError:
+                pass
     return value
+
+
+def dynamic(db: Any) -> dict[str, Any]:
+    """Region levels (every call, cheap) and where energy observations exist (kept until a collection finishes)."""
+    from .regions import StudyRegion, detail_level
+    levels: dict[str, dict[str, Any]] = {}
+    try:
+        for r in db.scalars(select(StudyRegion)):
+            levels[r.code] = {"level": detail_level(r), "status": r.status, "grids": r.grid_count or 0}
+    except Exception:  # noqa: BLE001
+        db.rollback()
+    counts = _observation_counts(db)
+    return {"levels": levels, "kapt": counts["kapt"], "building": counts["building"]}
 
 
 def _region_row(region: dict[str, Any], dyn: dict[str, Any]) -> dict[str, Any]:

@@ -19,7 +19,7 @@ describe('teamModel', () => {
     expect(caseError(null)).toBeNull();
     expect(siteLabel('new_site')).toBe('빈 땅 신축');
     expect(statusText({ status: 'training' })).toContain('학습하는 중');
-    expect(statusText({ status: 'ready', train_seconds: 95.2, train: '00_합본_7차' })).toBe('학습 완료 (95초) · 00_합본_7차');
+    expect(statusText({ status: 'ready', train_seconds: 95.2, train: '00_합본_7차' })).toBe('학습 완료');
     expect(statusText({ status: 'off', reason: '꺼져 있습니다' })).toBe('꺼져 있습니다');
   });
 });

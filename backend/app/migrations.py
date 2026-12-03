@@ -35,6 +35,14 @@ MIGRATIONS: list[tuple[str, list[str]]] = [
         "CREATE INDEX IF NOT EXISTS ix_energy_monthly_sgg_ym_type ON energy_monthly (sigungu_code, use_ym, energy_type) "
         "INCLUDE (usage_kwh, grid_id)",
     ]),
+    # 2026-12-03: JIT compilation on this PC made a 0.6 s query take 25 s (the loose index scan of regions.default_own_legal,
+    # measured both ways); the work here is disk-bound, not CPU-bound. Applied to the database on the PC with the same
+    # statement (job d32); here for a fresh database. SQLite (tests) does not run migrations.
+    # (The wider index ix_energy_monthly_sgg_ym_cover built by hand on the main PC the same day is not a migration: on a
+    # 24M-row table it takes ~10 minutes at start-up; the 11-24 index above answers the same sums.)
+    ("2026120302_jit_off", [
+        "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET jit = off', current_database()); END $$",
+    ]),
 ]
 
 

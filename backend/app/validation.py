@@ -95,7 +95,11 @@ def region_validation(db: Any, region: str | None = None) -> dict[str, Any]:
     from .regions import scope
     from .service import factors_for
     sc = scope(db, region)
-    clause = sc.legal_clause(EnergyMonthly.sigungu_code)
+    # 2026-12-03: the region's own 법정 시·군·구 codes, as the three checks below already use (K-apt pairs, parcel link,
+    # gas completeness). For the original region ``legal_clause`` admits every row no other region claims (nationwide
+    # 건축HUB rows since the bulk collection), which is not what the official statistics of this city are compared with
+    # and scanned most of the 24-million-row table (docs/records/2026-12-03-default-region-codes.md).
+    clause = EnergyMonthly.sigungu_code.in_(list(sc.legal_codes)) if sc.legal_codes else sc.legal_clause(EnergyMonthly.sigungu_code)
     notes: list[str] = []
 
     # 건축HUB monthly electricity/gas of the region (all parcels, the provider's own rows only)

@@ -118,3 +118,65 @@ def test_weather_quality_uses_expected_months_and_observed_days_after_aggregatio
     assert result["dimensions"]["completeness"]["score"] == 360 / 372
     assert result["dimensions"]["temporal"]["score"] == 1.0
     assert "12 normalized months / 12 expected" in result["dimensions"]["coverage"]["evidence"]
+
+
+
+def _fake_quality(monkeypatch, delay=0.2):
+    import contextlib
+    import time
+    from types import SimpleNamespace
+
+    from app import quality
+
+    calls = []
+
+    def slow(db, source_id, year=2025):
+        calls.append(source_id)
+        time.sleep(delay)
+        return {"overall": 0.5}
+
+    row = SimpleNamespace(normalized_row_count=10)
+    bind = object()
+    db = SimpleNamespace(get_bind=lambda: bind)
+    monkeypatch.setattr(quality, "_dataset_quality", slow)
+    monkeypatch.setattr(quality, "_QUALITY", {})
+    monkeypatch.setattr(quality, "_QUALITY_LOCKS", {})
+    monkeypatch.setattr(quality, "_WARMING", set())
+    monkeypatch.setattr(quality, "quality_stamp", lambda db: str(row.normalized_row_count))
+    monkeypatch.setattr(quality, "_session_for", lambda bind: contextlib.nullcontext(db))
+    return quality, calls, row, db
+
+
+def test_dataset_quality_counts_a_source_once_when_requests_arrive_together(monkeypatch) -> None:
+    """2026-12-03: screens asked for the same source together and each counted it (dashboard 504)."""
+    import threading
+
+    quality, calls, row, db = _fake_quality(monkeypatch)
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(quality.dataset_quality(db, "energy", 2025))) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert calls == ["energy"]
+    assert answers == [{"overall": 0.5}] * 6
+    row.normalized_row_count = 11  # a finished collection changes a source row, so the next ask counts again
+    quality.dataset_quality(db, "energy", 2025)
+    assert calls == ["energy", "energy"]
+
+
+def test_cached_quality_does_not_wait_and_counts_once_in_the_background(monkeypatch) -> None:
+    """The source list answers at once: no score (None) until the background count is done, then the score."""
+    import time
+
+    quality, calls, row, db = _fake_quality(monkeypatch, delay=0.3)
+    started = time.monotonic()
+    first = [quality.cached_quality(db, sid, 2025, None, ["energy", "kapt"]) for sid in ("energy", "kapt", "energy")]
+    assert time.monotonic() - started < 0.2
+    assert first == [None, None, None]
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and quality.cached_quality(db, "kapt", 2025, None, ["energy", "kapt"]) is None:
+        time.sleep(0.05)
+    assert quality.cached_quality(db, "energy", 2025) == {"overall": 0.5}
+    assert quality.cached_quality(db, "kapt", 2025) == {"overall": 0.5}
+    assert calls == ["energy", "kapt"]

@@ -68,7 +68,7 @@ export function TeamModelPanel({ gridId, region }: { gridId: string; region: str
   const sizeRow = dev?.rows.find((row) => row.band.includes('1칸'));
   const meets = sizeRow ? sizeRow.median_error <= REQUIREMENT.median_error && sizeRow.within_50pct >= REQUIREMENT.within_50pct : null;
   return <section className="detail-section team-model-panel" aria-label="개발 변화 예측 (팀 변화 모델)" data-testid="team-model-panel">
-    <h3>개발 변화 예측 <small>팀 변화 모델 7차 · 추정{cell?.dataset ? ` · ${cell.dataset.replace(/^\d{5}_/, '')} 표` : ''}</small></h3>
+    <h3>개발 변화 예측 <small>팀 변화 모델 · 추정{cell?.dataset ? <span className="tech-only"> · 7차 · {cell.dataset.replace(/^\d{5}_/, '')} 표</span> : null}</small></h3>
     <p className="muted" role="status" data-testid="team-model-status">{statusText(status)}</p>
     {shownCases.length > 0 && <>
       <h3 className="sub">이 칸의 개발 사례 <small>탄소공간지도 실제 변화{scored.length ? ' · 모델이 그 사례를 보지 않고 낸 예측' : ''}</small></h3>

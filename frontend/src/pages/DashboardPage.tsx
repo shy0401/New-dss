@@ -70,11 +70,12 @@ export function DashboardPage() {
     <section className="panel site-summary" id="site" aria-label="현재 분석 대상지">
       <div className="site-name"><h2>{sector?.name ?? '선정된 섹터 없음'}</h2>{sector?.reason ? <Note label="이 격자를 고른 이유">{areaWithCommas(sector.reason)}</Note> : <p>섹터 선정에 필요한 공간 자료가 없습니다.</p>}</div>
       <dl className="site-facts">
-        <div><dt>격자 ID</dt><dd><code>{sector?.grid_id ?? '—'}</code></dd></div>
         <div><dt>면적</dt><dd>{formatMetric(sector?.area_m2, 'm²')}</dd></div>
         <div><dt>건물 수</dt><dd>{buildings ? formatMetric(buildings.building_count, '동') : <MissingValue inline reason="VWorld 건물 미수집" />}</dd></div>
         <div><dt>공동주택</dt><dd>{complexes ? `${complexes.count}단지, ${formatMetric(complexes.households, '세대')}` : <MissingValue inline />}</dd></div>
         <div><dt>행정동 (격자 면적 비율)</dt><dd>{admins.length ? admins.slice(0, 3).map((row) => `${row.adm_name.split(' ').at(-1)} ${row.grid_share_pct.toFixed(0)}%`).join(', ') : <MissingValue inline />}</dd></div>
+        {/* 격자 ID는 상세 보기에서만(맨 끝 칸). 요약 · 발표 화면과 인쇄물에는 지명만 남긴다 */}
+        <div className="tech-only"><dt>격자 ID</dt><dd><code>{sector?.grid_id ?? '—'}</code></dd></div>
       </dl>
     </section>
 
@@ -173,7 +174,7 @@ function SgisPanel({ context }: { context: DashboardData['context'] }) {
     <div className="panel-title"><h3>인구·주택 (SGIS 1km 격자{cell ? ` ${cell.year}년` : ''})</h3><div className="badge-row"><ProvenanceBadge kind="observed" detail="공공데이터포털 격자 통계" /></div></div>
     {!cell ? <MissingValue reason="SGIS 격자 통계를 아직 가져오지 않았습니다. 사용 방법 화면의 'SGIS 격자 통계' 절차를 따라 주세요." />
       : cell.status === 'NO_STAT' ? <MissingValue reason={`이 격자가 속한 1km 격자(${cell.code})에는 공표된 통계가 없습니다. 인구·사업체가 없거나 비공개인 격자이며 0이 아닙니다.`} />
-      : <SgisGridSummaryView summary={cell} scope={<>이 500m 격자가 속한 1km 공식 격자 <code>{cell.code}</code> 전체 값입니다(면적 1km², 이 격자의 4배). 500m로 나누지 않았습니다.</>} />}
+      : <SgisGridSummaryView summary={cell} scope={<>이 500m 격자가 속한 1km 공식 격자<code className="grid-id"> {cell.code}</code> 전체 값입니다(면적 1km², 이 격자의 4배). 500m로 나누지 않았습니다.</>} />}
   </section>;
 }
 

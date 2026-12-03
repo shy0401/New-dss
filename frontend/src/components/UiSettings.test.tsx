@@ -8,31 +8,41 @@ import { UiSettings } from './UiSettings';
 const html = () => document.documentElement.dataset;
 
 describe('UiSettings (사이트에서 바로 바꾸는 화면 설정)', () => {
-  afterEach(() => { window.localStorage.clear(); for (const key of ['uiMode', 'theme', 'accent']) delete document.documentElement.dataset[key]; });
+  afterEach(() => { window.localStorage.clear(); for (const key of ['uiMode', 'theme', 'themePref', 'accent']) delete document.documentElement.dataset[key]; });
 
   it('단추를 누르면 설정 창이 열리고, 고르는 즉시 <html> 속성과 저장소에 반영된다', () => {
     render(<UiPrefsProvider><UiSettings /></UiPrefsProvider>);
-    expect(html()).toMatchObject({ uiMode: 'brief', theme: 'light', accent: 'green' });
+    expect(html()).toMatchObject({ uiMode: 'brief', theme: 'dark', accent: 'green' });
     expect(screen.queryByRole('dialog', { name: '화면 설정' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '화면 설정' }));
     const panel = screen.getByRole('dialog', { name: '화면 설정' });
     expect(within(panel).getByRole('radio', { name: '요약' })).toBeChecked();
     fireEvent.click(within(panel).getByRole('radio', { name: '발표' }));
-    fireEvent.click(within(panel).getByRole('radio', { name: '어둡게' }));
+    expect(within(panel).getByRole('radio', { name: '어둡게' })).toBeChecked();
+    fireEvent.click(within(panel).getByRole('radio', { name: '밝게' }));
     fireEvent.click(within(panel).getByRole('radio', { name: '남색' }));
-    expect(html()).toMatchObject({ uiMode: 'present', theme: 'dark', accent: 'navy' });
-    expect(JSON.parse(window.localStorage.getItem(UI_PREFS_STORAGE_KEY) ?? '{}')).toEqual({ mode: 'present', theme: 'dark', accent: 'navy' });
+    expect(html()).toMatchObject({ uiMode: 'present', theme: 'light', accent: 'navy' });
+    expect(JSON.parse(window.localStorage.getItem(UI_PREFS_STORAGE_KEY) ?? '{}')).toEqual({ mode: 'present', theme: 'light', accent: 'navy' });
     expect(within(panel).getByRole('status')).toHaveTextContent('글자를 키우고');
   });
 
   it('처음 설정으로 되돌리고, Esc로 닫는다', () => {
-    render(<UiPrefsProvider initial={{ mode: 'detail', theme: 'dark', accent: 'ink' }}><UiSettings /></UiPrefsProvider>);
+    render(<UiPrefsProvider initial={{ mode: 'detail', theme: 'light', accent: 'ink' }}><UiSettings /></UiPrefsProvider>);
     fireEvent.click(screen.getByRole('button', { name: '화면 설정' }));
     fireEvent.click(screen.getByRole('button', { name: '처음 설정으로' }));
-    expect(html()).toMatchObject({ uiMode: 'brief', theme: 'light', accent: 'green' });
+    expect(html()).toMatchObject({ uiMode: 'brief', theme: 'dark', accent: 'green' });
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '화면 설정' })).toBeNull();
     expect(screen.getByRole('button', { name: '화면 설정' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it("색 테마 '기기 설정'은 기기의 밝게 · 어둡게를 따르고, 고른 값(system)을 따로 적어 둔다", () => {
+    render(<UiPrefsProvider><UiSettings /></UiPrefsProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '화면 설정' }));
+    fireEvent.click(screen.getByRole('radio', { name: '기기 설정' }));
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    expect(html()).toMatchObject({ theme: dark ? 'dark' : 'light', themePref: 'system' });
+    expect(JSON.parse(window.localStorage.getItem(UI_PREFS_STORAGE_KEY) ?? '{}').theme).toBe('system');
   });
 
   it("보기 방식 '상세'는 접힌 근거와 설명을 펼치고, '요약'으로 돌아오면 처음 상태로 접는다", () => {

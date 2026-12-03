@@ -70,7 +70,8 @@ describe('AreaPage — 계획 한 번 넣기 → 결과 한 화면 (U3 S5)', () 
       if (url.endsWith('/api/team-model/predict-area')) { predicts.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify(teamResult(3200))); }
       if (url.endsWith('/api/area-reports') && init?.method === 'POST') {
         reports.push(JSON.parse(String(init.body)));
-        return new Response(JSON.stringify({ id: 'r1', title: '보고서', created_at: '2026-11-23T00:00:00Z', area: {}, facts: [], evidence_hash: 'a'.repeat(64), summary: { mode: 'TEMPLATE', model: null, paragraphs: ['본문'], validation: 'ok', violations: [] } }));
+        return new Response(JSON.stringify({ id: 'r1', title: '보고서', created_at: '2026-11-23T00:00:00Z', area: {}, facts: [], evidence_hash: 'a'.repeat(64), summary: { mode: 'TEMPLATE', model: null, paragraphs: ['본문'], validation: 'ok', violations: [] },
+          key_results: [{ label: '필요 감축량', value: '1.0 tCO2eq/년', kind: 'figure' }, { label: '기준', value: '건물 전체 · 2025년 관측', kind: 'text' }] }));
       }
       if (url.endsWith('/api/area-reports')) return new Response(JSON.stringify([]));
       return new Response('{}', { status: 404 });
@@ -112,6 +113,13 @@ describe('AreaPage — 계획 한 번 넣기 → 결과 한 화면 (U3 S5)', () 
     fireEvent.click(screen.getByRole('button', { name: /현재 조건으로 보고서 작성/ }));
     await waitFor(() => expect(reports.length).toBe(1));
     expect(reports[0]).toMatchObject({ uses_new: [{ use: 'residential', floor_area_m2: 60000 }], uses_removed: [], years_after: 7, plan: { added_floor_area_m2: 60000 }, target_pct: 30 });
+    // 보고서 화면: 핵심 결과를 수치 카드와 줄로 먼저, 근거 문장은 접어 두고, 근거 해시는 싣지 않는다
+    const key = await screen.findByTestId('area-report-key');
+    expect(key.querySelector('.key-tile')?.textContent).toBe('필요 감축량1.0 tCO2eq/년');
+    expect(key.querySelector('.key-lines')?.textContent).toContain('건물 전체 · 2025년 관측');
+    expect((screen.getByTestId('area-report-sentences') as HTMLDetailsElement).open).toBe(false);
+    expect(screen.getByTestId('area-report-sentences').textContent).toContain('본문');
+    expect(screen.getByTestId('area-report').textContent).not.toContain('a'.repeat(16));
   });
 
   it('변화 모델 표가 없는 지역(404)이면 까닭과 원단위 기반 대신 값을 보이고, 지역난방 열은 OK일 때만 한 줄 보인다', async () => {

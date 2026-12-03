@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { at, buildSpec, cohortOf, cohortSeries, complexFeatures, complexState, draftFeature, effortHeadline, eventYears, partialYears, planBody, plannedArea, plannedRemoved, pvNote, usesBody, type AreaHistory, type CarrierYear, type PlanState } from './area';
+import { areaLabelText, at, buildSpec, cohortOf, cohortSeries, complexFeatures, complexState, draftFeature, effortHeadline, eventYears, partialYears, planBody, plannedArea, plannedRemoved, pvNote, usesBody, type AreaHistory, type CarrierYear, type PlanState } from './area';
 
 const empty: CarrierYear = { kwh: null, observed_parcels: 0, complete_parcels: 0, partial_parcels: 0, months_max: 0, by_cohort: {}, intensity_kwh_per_m2: null, intensity_area_m2: null, kwh_per_household: null, households: null };
 
@@ -115,5 +115,14 @@ describe('pvNote', () => {
     expect(pvNote({ kwh_per_kw: 1200, basis: 'USER', label: '사용자 입력' }, 10)).toBe('입력한 발전량 1,200 kWh/kW 기준');
     const est = { kwh_per_kw: 1047.2, basis: 'ESTIMATED' as const, label: '2025년 ERA5-Land 일사량 수평면 일사량 1,309 kWh/m² × 성능비 0.80', year: 2025, irradiation_kwh_m2: 1309, performance_ratio: 0.8 };
     expect(pvNote(est, 25.4)).toBe('추정: 2025년 ERA5-Land 일사량 수평면 일사량 1,309 kWh/m² × 성능비 0.80 = 1,047.2 kWh/kW·년');
+  });
+});
+
+describe('areaLabelText', () => {
+  it('구역 이름에서 격자 ID를 빼고, 이름이 없으면 "선택한 격자"로 적는다', () => {
+    expect(areaLabelText('500m 격자 cell_968500_1762000')).toBe('500m 격자');
+    expect(areaLabelText('송천1동')).toBe('송천1동');
+    expect(areaLabelText('cell_968500_1762000')).toBe('선택한 격자');
+    expect(areaLabelText(null)).toBe('선택한 격자');
   });
 });

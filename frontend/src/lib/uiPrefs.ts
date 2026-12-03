@@ -1,14 +1,19 @@
 /**
  * 화면 설정 (DESIGN.md 4.7): 사이트에서 바로 바꾸는 보기 방식 · 색 테마 · 강조색.
  * 고른 값은 <html>의 data-* 속성으로만 전달되고(styles/themes.css가 읽음), 계산 값·자료는 바꾸지 않는다.
- * 주소의 ?ui=present&theme=dark&accent=navy 로도 정할 수 있다(발표용 링크). 주소 값이 저장된 값보다 먼저다.
+ * 주소의 ?ui=present&theme=light&accent=navy 로도 정할 수 있다(발표용 링크). 주소 값이 저장된 값보다 먼저다.
  */
+import { DARK_TOKENS, TOKENS } from '../theme/palette';
+
 export type UiMode = 'brief' | 'present' | 'detail';
-export type UiTheme = 'light' | 'dark';
+export type UiTheme = 'dark' | 'light' | 'system';
+/** 화면에 실제로 쓰이는 테마('시스템'은 기기 설정으로 풀어서). */
+export type ResolvedTheme = 'dark' | 'light';
 export type UiAccent = 'green' | 'navy' | 'ink';
 export interface UiPrefs { mode: UiMode; theme: UiTheme; accent: UiAccent }
 
-export const DEFAULT_UI_PREFS: UiPrefs = { mode: 'brief', theme: 'light', accent: 'green' };
+/** 처음 여는 브라우저의 화면: 요약 · 어둡게 · 녹색 (2026-12-02부터 어두운 화면이 기본). */
+export const DEFAULT_UI_PREFS: UiPrefs = { mode: 'brief', theme: 'dark', accent: 'green' };
 
 export const UI_MODES: ReadonlyArray<{ value: UiMode; label: string; hint: string }> = [
   { value: 'brief', label: '요약', hint: '핵심 수치와 그림 하나만 먼저 보이고, 근거는 접어 둡니다.' },
@@ -16,8 +21,9 @@ export const UI_MODES: ReadonlyArray<{ value: UiMode; label: string; hint: strin
   { value: 'detail', label: '상세', hint: '접어 둔 근거·표·설명을 모두 펼쳐 보여 줍니다.' },
 ];
 export const UI_THEMES: ReadonlyArray<{ value: UiTheme; label: string }> = [
-  { value: 'light', label: '밝게' },
   { value: 'dark', label: '어둡게' },
+  { value: 'light', label: '밝게' },
+  { value: 'system', label: '기기 설정' },
 ];
 export const UI_ACCENTS: ReadonlyArray<{ value: UiAccent; label: string }> = [
   { value: 'green', label: '녹색' },
@@ -25,7 +31,17 @@ export const UI_ACCENTS: ReadonlyArray<{ value: UiAccent; label: string }> = [
   { value: 'ink', label: '먹색' },
 ];
 
-export const UI_PREFS_STORAGE_KEY = 'carbon-dss-ui';
+export const UI_PREFS_STORAGE_KEY = 'carbon-dss-ui-v2';
+/** 2026-12-02 이전 저장 키. 그때는 고르지 않아도 '밝게'가 저장됐으므로, 옛 값의 '밝게'는 고른 것으로 보지 않는다. */
+export const LEGACY_UI_PREFS_STORAGE_KEY = 'carbon-dss-ui';
+
+/** 기기(운영체제 · 브라우저)가 어두운 화면을 쓰는가. 알 수 없으면 기본값(어둡게)을 따른다. */
+export function systemPrefersDark(): boolean {
+  try { return typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true; } catch { return true; }
+}
+export function resolveTheme(theme: UiTheme, systemDark: boolean = systemPrefersDark()): ResolvedTheme {
+  return theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+}
 
 function pick<T extends string>(value: unknown, allowed: ReadonlyArray<{ value: T }>, fallback: T): T {
   return typeof value === 'string' && allowed.some((option) => option.value === value) ? (value as T) : fallback;
@@ -44,7 +60,14 @@ export function normalizeUiPrefs(raw: unknown, base: UiPrefs = DEFAULT_UI_PREFS)
 /** 저장된 값 위에 주소의 ?ui= · ?theme= · ?accent= 를 덮어 읽는다. 저장소를 못 쓰는 브라우저에서는 기본값. */
 export function readUiPrefs(search?: string): UiPrefs {
   let stored: unknown = null;
-  try { stored = JSON.parse(window.localStorage.getItem(UI_PREFS_STORAGE_KEY) ?? 'null'); } catch { stored = null; }
+  try {
+    stored = JSON.parse(window.localStorage.getItem(UI_PREFS_STORAGE_KEY) ?? 'null');
+    if (stored === null) {
+      // 옛 키에서 한 번 옮긴다: 보기 방식 · 강조색 · '어둡게'는 그대로, '밝게'(옛 기본값)는 새 기본값을 따른다
+      const legacy = JSON.parse(window.localStorage.getItem(LEGACY_UI_PREFS_STORAGE_KEY) ?? 'null');
+      if (legacy && typeof legacy === 'object') stored = { ...legacy, theme: (legacy as Record<string, unknown>).theme === 'dark' ? 'dark' : undefined };
+    }
+  } catch { stored = null; }
   const base = normalizeUiPrefs(stored);
   let params: URLSearchParams;
   try { params = new URLSearchParams(search ?? window.location.search); } catch { return base; }
@@ -55,11 +78,18 @@ export function saveUiPrefs(prefs: UiPrefs): void {
   try { window.localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs)); } catch { /* 저장하지 못해도 이번 화면에는 적용된다 */ }
 }
 
-/** <html data-ui-mode data-theme data-accent>. 기본값일 때도 속성을 적어 CSS 선택자가 한 가지 모양이 되게 한다. */
-export function applyUiPrefs(prefs: UiPrefs, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement): void {
+/**
+ * <html data-ui-mode data-theme data-accent>. 기본값일 때도 속성을 적어 CSS 선택자가 한 가지 모양이 되게 한다.
+ * data-theme에는 실제로 쓰이는 값(dark · light)을 적는다. '기기 설정'을 골랐으면 data-theme-pref="system"이 함께 붙는다.
+ */
+export function applyUiPrefs(prefs: UiPrefs, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement, systemDark?: boolean): void {
   if (!root) return;
+  const theme = resolveTheme(prefs.theme, systemDark);
   root.dataset.uiMode = prefs.mode;
-  root.dataset.theme = prefs.theme;
+  root.dataset.theme = theme;
+  root.dataset.themePref = prefs.theme;
   root.dataset.accent = prefs.accent;
-  root.style.colorScheme = prefs.theme;
+  root.style.colorScheme = theme;
+  // 모바일 브라우저 주소창 색도 메뉴 바탕에 맞춘다
+  root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? DARK_TOKENS['nav-bg'] : TOKENS['nav-bg']);
 }

@@ -1,54 +1,55 @@
 /* 화면 설정 (DESIGN.md 4.7): <html data-theme data-accent data-ui-mode>에 따라 토큰을 덮어쓴다.
    tokens.css의 키만 다시 정한다(새 키는 --paper 하나). 지표 램프·용도지역·계획안 색은 자료의 색이라 테마와 무관하게 그대로 둔다. */
 
-/* 1. 색 테마: 어둡게 ---------------------------------------------------------------------- */
+/* 1. 색 테마: 어둡게 (기본) — 청록 강조의 어두운 분석 화면 (DESIGN.md 4.7, 2026-12-02) -------------- */
 :root { --paper: transparent; }
 /* 화면에서만 적용한다. 인쇄물(검토 보고서 PDF)은 고른 테마와 상관없이 밝은 종이 기준 그대로 나온다 */
 @media screen {
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #131A17;
-  --surface: #1B2420;
-  --surface-sunk: #232E29;
-  --line: #2E3A34;
-  --line-strong: #46544D;
+  --canvas: #101419;
+  --surface: #1C232B;
+  --surface-sunk: #222C35;
+  --line: #303D48;
+  --line-strong: #455462;
 
-  --ink: #E8EEEA;
-  --ink-2: #B7C2BC;
-  --ink-3: #9BA9A2;
+  --ink: #E1EAF0;
+  --ink-2: #A1B2BF;
+  --ink-3: #8C9CAB;
 
-  --primary: #7FC2AA;
-  --primary-hover: #9BD4BF;
-  --on-primary: #0E1613;
+  --primary: #25C7B5;
+  --primary-hover: #46D9C8;
+  --on-primary: #06201D;
 
-  --nav-bg: #0D1411;
-  --nav-ink: #E6EEEA;
-  --nav-ink-2: #9FB5AB;
-  --nav-active: #24493F;
+  --nav-bg: #151B22;
+  --nav-ink: #E1EAF0;
+  --nav-ink-2: #A1B2BF;
+  --nav-active: #183B3B;
 
-  --focus: #8DB8E8;
-  --select-line: #F2F5F3;
-  --select-halo: #0E1613;
+  --focus: #6DAAF7;
+  --select-line: #F2F6F9;
+  --select-halo: #101419;
 
-  --danger: #F2A099;  --danger-bg: #3A1E1B;
-  --warning: #E6BD62; --warning-bg: #382D12;
-  --success: #8FD1A6; --success-bg: #1B3224;
-  --info: #9CC3EE;    --info-bg: #1A2A3C;
+  --danger: #F07878;  --danger-bg: #3C1F22;
+  --warning: #E8B65B; --warning-bg: #3A2E14;
+  --success: #46C991; --success-bg: #15332A;
+  --info: #6DAAF7;    --info-bg: #18293F;
 
-  --prov-observed: #8FD3BB;  --prov-observed-bg: #1A322A;
-  --prov-computed: #9CC3EE;  --prov-computed-bg: #1A2A3C;
-  --prov-estimated: #E3BE7C; --prov-estimated-bg: #382D16;
-  --prov-scenario: #BAC4D5;  --prov-scenario-bg: #252C37;
-  --prov-missing: #A8B1AB;   --prov-missing-bg: #222A26;
-  --hatch: #3D4943;
+  --prov-observed: #5FD0A5;  --prov-observed-bg: #15332A;
+  --prov-computed: #7DB4F8;  --prov-computed-bg: #18293F;
+  --prov-estimated: #E8B65B; --prov-estimated-bg: #3A2E14;
+  --prov-scenario: #B4C0D0;  --prov-scenario-bg: #252E3A;
+  --prov-missing: #A1B2BF;   --prov-missing-bg: #212A33;
+  --hatch: #3A4753;
+
+  /* 계획안 · 에너지원 선과 띠: 어두운 바탕에서 보이는 같은 색상의 밝은 단계(그림의 CHART_DARK와 같은 값) */
+  --plan-a: #25C7B5; --plan-b: #F2C879; --plan-c: #A99BE0;
+  --series-electricity: #25C7B5; --series-gas: #E0935A;
 
   --shadow-popover: 0 8px 28px rgba(0, 0, 0, .55);
   --scrim: rgba(0, 0, 0, .6);
-
-  /* 그림(ECharts)은 축·범례 글자색이 밝은 바탕 기준이라, 어두운 테마에서도 밝은 종이 위에 둔다 */
-  --paper: #F6F6F1;
 }
-:root[data-theme="dark"] .chart-canvas { background: var(--paper); border-radius: var(--r-control); }
+/* 그림(ECharts)은 Chart가 테마에 맞는 색으로 다시 그린다(theme/palette.ts의 CHART_DARK). 바탕은 패널 그대로 */
 /* 지도 조작 단추·축척·출처는 밝은 바탕 지도 위에 있으므로 밝은 값 그대로 */
 :root[data-theme="dark"] .map-stage .maplibregl-ctrl-scale { background: #FFFFFF; color: #1C2622; border-color: #1C2622; }
 :root[data-theme="dark"] .maplibregl-ctrl-attrib, :root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #505B55 !important; }
@@ -59,12 +60,15 @@
 :root[data-accent="navy"] { --primary: #2B4C7E; --primary-hover: #223D66; --nav-bg: #1B2A41; --nav-active: #2B4C7E; --nav-ink-2: #A9B8CE; }
 :root[data-accent="ink"]  { --primary: #3A4440; --primary-hover: #2A3330; --nav-bg: #22292B; --nav-active: #3F4A4D; --nav-ink-2: #AEB8B6; }
 @media screen {
-  :root[data-theme="dark"][data-accent="navy"] { --primary: #9CC3EE; --primary-hover: #B8D5F4; --nav-bg: #0D131C; --nav-active: #24395A; }
-  :root[data-theme="dark"][data-accent="ink"]  { --primary: #D2DAD5; --primary-hover: #E6EBE8; --nav-bg: #0E1112; --nav-active: #2F3937; }
+  :root[data-theme="dark"][data-accent="navy"] { --primary: #6DAAF7; --primary-hover: #8FC0FA; --on-primary: #08182B; --nav-bg: #141A24; --nav-active: #1B3050; }
+  :root[data-theme="dark"][data-accent="ink"]  { --primary: #C9D4DC; --primary-hover: #E1EAF0; --on-primary: #12181D; --nav-bg: #14181C; --nav-active: #2A343E; }
+  :root[data-theme="dark"] .accent-dot.accent-green { background: #25C7B5; }
+  :root[data-theme="dark"] .accent-dot.accent-navy { background: #6DAAF7; }
+  :root[data-theme="dark"] .accent-dot.accent-ink { background: #C9D4DC; }
 }
 
 /* 3. 머리 오른쪽 도구: 빠른 이동 · 화면 설정 ------------------------------------------------- */
-.shell-row2 { display: flex; align-items: center; gap: var(--sp-3); max-width: var(--content-max); margin-top: var(--sp-2); }
+.shell-row2 { display: flex; align-items: center; gap: var(--sp-3); max-width: var(--content-max); margin-top: 6px; }
 .shell-tools { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; }
 .tool-button {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px;
@@ -148,11 +152,9 @@ kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px
 :root[data-ui-mode="present"] .mobile-top strong { font-size: var(--fs-body); }
 :root[data-ui-mode="present"] .menu-button { display: grid; place-items: center; width: 36px; height: 36px; margin-left: -6px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink); }
 :root[data-ui-mode="present"] .shell-header { padding-top: 0; }
-:root[data-ui-mode="present"] .shell-tools { position: absolute; top: 5px; right: var(--sp-6); margin: 0; }
+:root[data-ui-mode="present"] .shell-tools { position: absolute; top: 5px; right: var(--sp-5); margin: 0; }
 /* 표제란은 한 줄 요약으로(누르면 펼침) */
-:root[data-ui-mode="present"] .title-block-summary { display: flex; width: auto; min-width: 260px; }
-:root[data-ui-mode="present"] .title-block-wrap:not(.open) .title-block { display: none; }
-:root[data-ui-mode="present"] .title-block-wrap.open .title-block { margin-top: var(--sp-2); }
+:root[data-ui-mode="present"] .title-block-summary { min-width: 260px; }
 /* 설명·주의 줄과 '자세히' 귀띔은 발표 화면에서 뺀다(요약·상세에서는 그대로 보인다) */
 :root[data-ui-mode="present"] details.note, :root[data-ui-mode="present"] .fold-hint, :root[data-ui-mode="present"] .fold-all { display: none; }
 :root[data-ui-mode="present"] .page-header p { font-size: var(--fs-body); }

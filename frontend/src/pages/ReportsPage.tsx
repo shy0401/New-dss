@@ -16,7 +16,8 @@ import { MissingValue } from '../components/MissingValue';
 import { ZoningSummary } from '../components/ZoningSummary';
 import { PLAN_COLORS } from '../theme/palette';
 import { ConfidenceGrades } from '../components/ConfidenceGrades';
-import { Fold } from '../components/Fold';
+import { Fold, Note } from '../components/Fold';
+import { SectionNav } from '../components/SectionNav';
 import { EmbodiedSection, MeasureCatalogTable, MeasuresTable, type EmbodiedBlock, type MeasureCatalog, type MeasureRow } from '../components/ReductionMeasures';
 import type { DistrictHeat, ScenarioResult } from '../types';
 
@@ -72,7 +73,8 @@ export function ReportsPage() {
   const toggle = (id: string, on: boolean) => setChosen(on ? [id] : []);
   return <div className="page reports-page"><div className="no-print"><PageHeader title="검토 보고서" description="시뮬레이션에서 계산한 계획안의 에너지·탄소 결과를 대상지 정보와 함께 정리합니다. 인쇄하거나 문서로 내려받을 수 있습니다." />
     <section className="panel report-builder"><div className="panel-title"><h3>보고서에 넣을 계획안</h3><span className="status-tag">같은 대상지 · {year}년</span></div>
-      <p className="panel-description">계획안을 하나 고르면 그 안의 보고서가 만들어집니다. 다른 안과 비교하지 않고, 같은 계획을 ‘대책 없음’에서 시작해 단열·창호 기준 강화, 지붕 태양광, 녹지·조경 흡수를 차례로 더해 줄이는 <b>탄소 감축 방안</b>을 함께 씁니다. 그 밖의 수단은 값을 내지 않는 지표(신축 통합 기준, 에너지 절약 운영, 세대 표시장치, 열회수 환기, 공용부 조명, 승강기 회생제동 등)로, 시공 단계 내재탄소는 참고 계산으로 같은 절에 싣습니다. 계획안 없이 현재 자료 현황만 쓸 수도 있습니다.</p>
+      <p className="panel-description">계획안을 하나 고르면 그 안의 보고서가 만들어집니다. 계획안 없이 현재 자료 현황만 쓸 수도 있습니다.</p>
+      <Note label="보고서에 들어가는 것"><p>다른 안과 비교하지 않고, 같은 계획을 ‘대책 없음’에서 시작해 단열·창호 기준 강화, 지붕 태양광, 녹지·조경 흡수를 차례로 더해 줄이는 <b>탄소 감축 방안</b>을 함께 씁니다. 그 밖의 수단은 값을 내지 않는 지표(신축 통합 기준, 에너지 절약 운영, 세대 표시장치, 열회수 환기, 공용부 조명, 승강기 회생제동 등)로, 시공 단계 내재탄소는 참고 계산으로 같은 절에 싣습니다.</p></Note>
       {catalog.data && Array.isArray(catalog.data.measures) ? <Fold title="감축 수단 근거표" figures={`운영 단계 ${catalog.data.measures.length}개 · 시공 단계 ${catalog.data.embodied_measures.length}개`} hint="지표·근거 보기" testId="measure-catalog-fold"><MeasureCatalogTable catalog={catalog.data} /></Fold> : null}
       {scenarios.loading || (!gridId && scope.loading) ? <LoadingState label="대상지와 계획안을 확인하는 중입니다" /> : rows.length ? <div className="scenario-picker">{rows.map((s) => { const order = chosen.indexOf(s.id); const sv = s.result?.savings_pct?.carbon_kg; return <label key={s.id} className={order >= 0 ? `chosen plan-${PLAN[order]}` : undefined}><input type="radio" name="report-plan" checked={order >= 0} onChange={(e) => toggle(s.id, e.target.checked)} /><span><strong>{s.inputs.floors}층 · {s.inputs.building_count}동 · 연면적 {formatMetric(Number(s.result?.gross_floor_area), 'm²')}</strong><small>{new Date(s.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 계산 · 연간 {tonnes(s.result?.annual?.scenario?.carbon_kg)}{typeof sv === 'number' ? ` · 기준안 대비 ${savingsText(sv)}` : ''}{s.has_image ? ' · 3D 장면 있음' : ''}</small>{s.result?.legal_status && s.result.legal_status !== '법적 상한 미확정' && <small className={String(s.result.legal_status).includes('초과') ? 'legal over' : 'legal'}>{String(s.result.legal_status)}</small>}</span>{order >= 0 && <i className="plan-chip">이 계획안</i>}<DeleteButton path={`/scenarios/${s.id}`} what="이 계획안" onDeleted={() => { setChosen((c) => c.filter((id) => id !== s.id)); void scenarios.reload(); }} /></label>; })}</div> : <EmptyState title="이 대상지에 계산한 계획안이 없습니다" description="시뮬레이션에서 ‘시나리오 계산’ 뒤 ‘보고서 작성’을 누르면 그 계획안의 보고서가 바로 만들어집니다." />}
       {scenarios.error && <p role="alert" className="inline-error">{scenarios.error}</p>}<div className="report-actions"><label className="ai-option"><input type="checkbox" checked={useLocal} disabled={engine.data?.status !== 'READY' || busy} onChange={(e) => setUseLocal(e.target.checked)} /><Sparkles size={16} aria-hidden="true" />로컬 AI로 요약 문장 고르기<small>{engine.data?.status === 'READY' ? engine.data.model : '로컬 모델 준비 전, 검증된 서식 사용'}</small></label><button className="button primary" disabled={busy} onClick={() => void generate()}><FileText size={16} />{busy ? '보고서 작성 중…' : chosen.length ? '보고서 작성 (감축 방안 포함)' : '현황 보고서 작성'}</button></div><p className="muted">숫자는 모두 계산 엔진에서 가져오며, AI는 검증된 근거 문장을 고르기만 합니다.</p></section>
@@ -98,13 +100,14 @@ function PlanReport({ report }: { report: Report }) {
   const chart = useMemo(() => plansChartOption(plans.map((s, i) => ({ result: s.result, label: s.label ?? `계획안 ${i + 1}`, color: PLAN_COLORS[i] ?? PLAN_COLORS[2] }))), [plans]);
   const overview = (report.context?.facts ?? []).filter((f) => OVERVIEW_FACTS.includes(f.id));
   const sameSite = plans.length > 1 && plans.every((s) => JSON.stringify(s.result.zoning_check ?? null) === JSON.stringify(first.result.zoning_check ?? null));
-  return <article className="report-paper">
+  return <><ReportNav items={[['report-key', '핵심 결과'], ['report-site', '대상지'], ['report-plan', '계획'], ['report-calc', '산정'], ['report-reduction', '감축 방안'], ['report-zoning', '상한 확인'], ['report-notes', '유의사항'], ['report-sources', '출처']]} />
+  <article className="report-paper">
     <p className="report-kicker">Carbon Urban DSS 검토 보고서</p>
     <h1>{report.title}</h1>
     <p className="report-subtitle">{placeOf(report)} · {report.year}년 기준 · 계획안 {plans.length}개</p>
     <OldStandardNote createdAt={report.created_at} />
     <dl className="report-title-block plan"><div><dt>대상지</dt><dd>{placeOf(report)}</dd></div><div><dt>기준연도</dt><dd>{report.year}</dd></div><div><dt>계획안</dt><dd>{plans.map((p) => p.label ?? '').join(' · ')}</dd></div><div><dt>작성일</dt><dd>{dateOf(report.created_at)}</dd></div></dl>
-    <section className="report-section"><h2>1. 핵심 결과</h2>
+    <section className="report-section" id="report-key"><h2>1. 핵심 결과</h2>
       <div className="plan-rows">{plans.map((s, i) => { const plan = annualSide(s.result, 'scenario'); const ref = annualSide(s.result, 'reference'); const sv = s.result.savings_pct?.carbon_kg ?? null; const legal = s.result.zoning_check?.check?.label ?? s.result.legal_status; return <div key={s.id} className={`plan-row${s.has_image ? '' : ' no-figure'}`}>
         <div className={`plan-card plan-${PLAN[i] ?? 'c'}`}>
           <p className="plan-card-label">{s.label ?? `계획안 ${i + 1}`}</p>
@@ -118,8 +121,8 @@ function PlanReport({ report }: { report: Report }) {
       </div>; })}</div>
       {report.summary.paragraphs.map((p, i) => <p key={i}>{p}</p>)}{report.summary.reason && <p className="muted">{report.summary.reason}</p>}
     </section>
-    <section className="report-section"><h2>2. 대상지 개요</h2><ul className="report-list"><li>대상지: {placeOf(report)} (500m 분석 격자 한 칸, 25만 m²), 기준연도 {report.year}</li>{overview.map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
-    <section className="report-section"><h2>3. 계획 개요</h2><div className="table-wrap report-table"><table><thead><tr><th>항목</th>{plans.map((s, i) => <th key={s.id} className={`num plan-col plan-${PLAN[i] ?? 'c'}`}>{s.label}</th>)}</tr></thead><tbody>
+    <section className="report-section" id="report-site"><h2>2. 대상지 개요</h2><ul className="report-list"><li>대상지: {placeOf(report)} (500m 분석 격자 한 칸, 25만 m²), 기준연도 {report.year}</li>{overview.map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
+    <section className="report-section" id="report-plan"><h2>3. 계획 개요</h2><Fold title="계획 입력 값" figures={plans.map((s) => `${s.inputs.floors}층 ${s.inputs.building_count}동 · 연면적 ${formatMetric(s.result.gross_floor_area, 'm²')}`).join(' / ')} hint="표 보기" testId="report-plan-fold"><div className="table-wrap report-table"><table><thead><tr><th>항목</th>{plans.map((s, i) => <th key={s.id} className={`num plan-col plan-${PLAN[i] ?? 'c'}`}>{s.label}</th>)}</tr></thead><tbody>
       <tr><th>대지면적</th>{plans.map((s) => <td className="num" key={s.id}>{cellValue(s.inputs.site_area, 'm²')}</td>)}</tr>
       <tr><th>동수 · 층수</th>{plans.map((s) => <td className="num" key={s.id}>{s.inputs.building_count}동 · {s.inputs.floors}층</td>)}</tr>
       <tr><th>건축면적 합계</th>{plans.map((s) => <td className="num" key={s.id}>{cellValue(s.result.total_footprint, 'm²')}</td>)}</tr>
@@ -130,8 +133,8 @@ function PlanReport({ report }: { report: Report }) {
       <tr><th>효율 계수</th>{plans.map((s) => <td className="num" key={s.id}>{typeof s.inputs.efficiency_factor === 'number' ? `${s.inputs.efficiency_factor.toFixed(2)}배` : <MissingValue inline />}</td>)}</tr>
       <tr><th>태양광 전력 대체율</th>{plans.map((s) => <td className="num" key={s.id}>{typeof s.inputs.pv_ratio === 'number' ? `${Math.round(s.inputs.pv_ratio * 100)}%` : <MissingValue inline />}</td>)}</tr>
       <tr><th>녹지 비율</th>{plans.map((s) => <td className="num" key={s.id}>{typeof s.inputs.green_ratio === 'number' ? `${Math.round(s.inputs.green_ratio * 100)}%` : <MissingValue inline />}</td>)}</tr>
-    </tbody></table></div></section>
-    <section className="report-section"><h2>4. 에너지·탄소 산정</h2>
+    </tbody></table></div></Fold></section>
+    <section className="report-section" id="report-calc"><h2>4. 에너지·탄소 산정</h2>
       <div className="table-wrap report-table"><table><thead><tr><th>연간</th>{plans.map((s, i) => <th key={s.id} className={`num plan-col plan-${PLAN[i] ?? 'c'}`}>{s.label}<small>작은 글씨: 기준안 (같은 연면적, 효율 1.0·태양광 0)과 절감</small></th>)}</tr></thead><tbody>
         {([['electricity_kwh', '전력', 'kWh'], ['gas_kwh', '가스', 'kWh']] as const).map(([key, label, unit]) => <tr key={key}><th>{label}</th>{plans.map((s) => <td className="num" key={s.id}>{cellValue(annualSide(s.result, 'scenario')?.[key], unit)}<small>기준안 {formatMetric(annualSide(s.result, 'reference')?.[key], unit)} · {savingsText(s.result.savings_pct?.[key])}</small></td>)}</tr>)}
         <tr><th>전력 탄소</th>{plans.map((s) => <td className="num" key={s.id}>{tonnes(annualSide(s.result, 'scenario')?.electricity_carbon_kg)}<small>기준안 {tonnes(annualSide(s.result, 'reference')?.electricity_carbon_kg)}</small></td>)}</tr>
@@ -144,11 +147,11 @@ function PlanReport({ report }: { report: Report }) {
       <p className="muted">{methodText(first.result, report.factors)}</p>
     </section>
     {plans.map((s) => <ReductionSection key={s.id} plan={s} n={5} named={plans.length > 1} />)}
-    <section className="report-section"><h2>6. 용도지역·조례 상한 확인</h2>{sameSite ? (first.result.zoning_check ? <ZoningSummary zoning={first.result.zoning_check} saved compact title="모든 계획안의 대지 (같은 위치)" /> : <p>대지와 겹치는 용도지역 자료가 없습니다.</p>) : plans.map((s) => s.result.zoning_check ? <ZoningSummary key={s.id} zoning={s.result.zoning_check} saved compact title={`${s.label} 대지`} /> : <p key={s.id}>{s.label}: 대지와 겹치는 용도지역 자료가 없습니다.</p>)}</section>
-    <section className="report-section"><h2>7. 유의사항</h2><ul className="report-list">{(report.cautions?.length ? report.cautions : [report.scope]).map((c) => <li key={c}>{c}</li>)}</ul><ConfidenceGrades compact ids={['cell', 'measure']} /></section>
+    <section className="report-section" id="report-zoning"><h2>6. 용도지역·조례 상한 확인</h2>{sameSite ? (first.result.zoning_check ? <ZoningSummary zoning={first.result.zoning_check} saved compact title="모든 계획안의 대지 (같은 위치)" /> : <p>대지와 겹치는 용도지역 자료가 없습니다.</p>) : plans.map((s) => s.result.zoning_check ? <ZoningSummary key={s.id} zoning={s.result.zoning_check} saved compact title={`${s.label} 대지`} /> : <p key={s.id}>{s.label}: 대지와 겹치는 용도지역 자료가 없습니다.</p>)}</section>
+    <section className="report-section" id="report-notes"><h2>7. 유의사항</h2><ul className="report-list">{(report.cautions?.length ? report.cautions : [report.scope]).map((c) => <li key={c}>{c}</li>)}</ul><ConfidenceGrades compact ids={['cell', 'measure']} /></section>
     <SourcesSection report={report} n={8} />
     <ReportFooter report={report} />
-  </article>;
+  </article></>;
 }
 
 /** 탄소 감축 방안: 대책 없음 → 수단을 하나씩 더할 때의 연간 운영탄소. 막대 길이는 대책 없음 대비. */
@@ -167,7 +170,7 @@ function ReductionSection({ plan, n, named }: { plan: SavedScenario; n: number; 
   const width = (kg: number) => `${start > 0 ? Math.max(1, Math.min(100, (kg / start) * 100)) : 0}%`;
   const rows = [{ key: 'start', title: `0. ${p.start.label}`, detail: '관측 원단위 그대로 (효율 1.0·태양광 0)', carbon_kg: start, reduction_kg: null as number | null, cumulative_pct: null as number | null },
     ...p.steps.map((s, i) => ({ ...s, title: `${i + 1}. ${s.title}` }))];
-  return <section className="report-section reduction" data-testid="report-reduction">{head}
+  return <section className="report-section reduction" id="report-reduction" data-testid="report-reduction">{head}
     <p>다른 안과 비교하지 않고, 이 계획을 대책 없이 지을 때(연간 {tonnes(start)})에서 시작해 수단을 차례로 더합니다. 모두 더하면 연간 <b>{tonnes(p.final_carbon_kg)}</b>(대책 없음 대비 −{formatMetric(p.final_pct, '%', 1)})입니다.{p.reduction_pct != null && (p.residual?.offset_kg ?? 0) > 0 ? ` 이 가운데 녹지 흡수 ${tonnes(p.residual!.offset_kg!)}는 상쇄이고, 감축 수단만으로는 −${formatMetric(p.reduction_pct, '%', 1)}입니다.` : ''}{p.plan ? ` 입력한 계획안은 ${tonnes(p.plan.carbon_kg)}(${savingsText(p.plan.pct)})로, 이 사다리의 어디쯤인지 아래 막대와 견주어 볼 수 있습니다.` : ''}</p>
     <div className="reduction-ladder" role="img" aria-label={`대책 없음 ${tonnes(start)}에서 ${tonnes(p.final_carbon_kg)}까지 줄이는 단계`}>
       {rows.map((r) => <div key={r.key} className="reduction-row"><span className="reduction-label">{r.title}</span><span className="reduction-track"><span className={`reduction-bar${r.key === 'start' ? ' start' : ''}`} style={{ width: width(r.carbon_kg) }} /></span><span className="reduction-value">{tonnes(r.carbon_kg)}</span></div>)}
@@ -184,8 +187,8 @@ function ReductionSection({ plan, n, named }: { plan: SavedScenario; n: number; 
       {p.district_heat && <li data-testid="reduction-district-heat"><b>지역난방 열(추정)</b>: 연 {tonnes(p.district_heat.carbon_kg)}(열 {formatMetric(p.district_heat.heat_kwh, 'kWh')})은 위 단계의 운영탄소(전력+가스)에 들어 있지 않고 감축 단계로 줄지 않아 따로 적습니다. 대책 없음에 더하면 약 {tonnes(start + p.district_heat.carbon_kg)}, 모든 단계 뒤에 더하면 약 {tonnes((p.final_carbon_kg ?? 0) + p.district_heat.carbon_kg)}입니다.</li>}
     </ul>
     {p.assumptions?.length ? <details className="method-note" open><summary>근거와 가정</summary><ul>{p.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></details> : null}
-    {p.measures?.length ? <MeasuresTable rows={p.measures} /> : null}
-    {p.embodied ? <EmbodiedSection embodied={p.embodied} /> : null}
+    {p.measures?.length ? <Fold title="수단별 효과" figures={`수단 ${p.measures.length}개를 하나씩 따로 본 값 (서로 더하지 않음)`} hint="표 보기" testId="report-measures-fold"><MeasuresTable rows={p.measures} /></Fold> : null}
+    {p.embodied ? <Fold title="시공 단계 내재탄소" figures={`참고 계산 · 약 ${formatMetric(p.embodied.carbon_kg / 1000, 't', 0)}`} hint="표 보기" testId="report-embodied-fold"><EmbodiedSection embodied={p.embodied} /></Fold> : null}
   </section>;
 }
 
@@ -193,29 +196,35 @@ function ReductionSection({ plan, n, named }: { plan: SavedScenario; n: number; 
 function StatusReport({ report }: { report: Report }) {
   const context = report.context?.facts ?? [];
   const gasNote = report.totals?.gas_carbon_kg != null ? (report.factors?.GAS?.assumed ? '가스 탄소는 가정 계수' : '가스 탄소는 국가 고유 계수') : '가스 탄소는 계수 미확정';
-  return <article className="report-paper">
+  return <><ReportNav items={[['report-key', '검토 요약'], ['report-site', '대상지'], ['report-calc', '에너지·탄소'], ['report-notes', '유의사항'], ['report-sources', '출처']]} />
+  <article className="report-paper">
     <p className="report-kicker">Carbon Urban DSS 검토 보고서</p>
     <h1>{report.title}</h1>
     <p className="report-subtitle">{placeOf(report)} · {report.year}년 기준</p>
     <OldStandardNote createdAt={report.created_at} />
     <dl className="report-title-block plan"><div><dt>대상지</dt><dd>{placeOf(report)}</dd></div><div><dt>기준연도</dt><dd>{report.year}</dd></div><div><dt>자료 범위</dt><dd>전력 {report.coverage.electricity_months}/12개월 · 가스 {report.coverage.gas_months}/12개월</dd></div><div><dt>작성일</dt><dd>{dateOf(report.created_at)}</dd></div></dl>
-    <section className="report-section"><h2>1. 검토 요약</h2>{report.summary.paragraphs.map((p, i) => <p key={i}>{p}</p>)}{report.summary.reason && <p className="muted">{report.summary.reason}</p>}</section>
-    <section className="report-section"><h2>2. 대상지 개요</h2><ul className="report-list"><li>대상지: {placeOf(report)} (500m 분석 격자 한 칸, 25만 m²), 기준연도 {report.year}</li>{context.filter((f) => OVERVIEW_FACTS.includes(f.id)).map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
-    <section className="report-section"><h2>3. 에너지·탄소 현황</h2><ul className="report-list"><li>공동주택 관측 전력 {cellValue(report.totals?.electricity_kwh, 'kWh')}, 가스 {cellValue(report.totals?.gas_kwh, 'kWh')}, 전력 탄소 {tonnes(report.totals?.electricity_carbon_kg)}, 가스 탄소 {tonnes(report.totals?.gas_carbon_kg)} (12개월 관측 지번 합계; {gasNote})</li>{report.facts.filter((f) => ['electricity_intensity', 'annual', 'missing'].includes(f.id)).map((f) => <li key={f.id}>{f.text}</li>)}{context.filter((f) => GRID_ENERGY_FACTS.includes(f.id)).map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
+    <section className="report-section" id="report-key"><h2>1. 검토 요약</h2>{report.summary.paragraphs.map((p, i) => <p key={i}>{p}</p>)}{report.summary.reason && <p className="muted">{report.summary.reason}</p>}</section>
+    <section className="report-section" id="report-site"><h2>2. 대상지 개요</h2><ul className="report-list"><li>대상지: {placeOf(report)} (500m 분석 격자 한 칸, 25만 m²), 기준연도 {report.year}</li>{context.filter((f) => OVERVIEW_FACTS.includes(f.id)).map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
+    <section className="report-section" id="report-calc"><h2>3. 에너지·탄소 현황</h2><ul className="report-list"><li>공동주택 관측 전력 {cellValue(report.totals?.electricity_kwh, 'kWh')}, 가스 {cellValue(report.totals?.gas_kwh, 'kWh')}, 전력 탄소 {tonnes(report.totals?.electricity_carbon_kg)}, 가스 탄소 {tonnes(report.totals?.gas_carbon_kg)} (12개월 관측 지번 합계; {gasNote})</li>{report.facts.filter((f) => ['electricity_intensity', 'annual', 'missing'].includes(f.id)).map((f) => <li key={f.id}>{f.text}</li>)}{context.filter((f) => GRID_ENERGY_FACTS.includes(f.id)).map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
     <section className="report-section"><h2>4. 계획안</h2><p>검토한 계획안이 없습니다. 시뮬레이션에서 계획안을 계산한 뒤 ‘보고서 작성’을 누르면 계획 개요·산정 표·상한 확인이 들어갑니다.</p></section>
     <section className="report-section"><h2>5. 용도지역</h2><ul className="report-list">{context.filter((f) => f.id === 'context_zoning').map((f) => <li key={f.id}>{f.text}</li>)}</ul></section>
-    <section className="report-section"><h2>6. 유의사항</h2><ul className="report-list">{(report.cautions?.length ? report.cautions : [report.scope]).map((c) => <li key={c}>{c}</li>)}</ul></section>
+    <section className="report-section" id="report-notes"><h2>6. 유의사항</h2><ul className="report-list">{(report.cautions?.length ? report.cautions : [report.scope]).map((c) => <li key={c}>{c}</li>)}</ul></section>
     <SourcesSection report={report} n={7} />
     <ReportFooter report={report} />
-  </article>;
+  </article></>;
 }
 
 function SourcesSection({ report, n }: { report: Report; n: number }) {
   const e = report.factors?.ELECTRICITY; const g = report.factors?.GAS;
   const sources = report.sources.filter((s) => REPORT_SOURCE_IDS.includes(String(s.id)));
-  return <section className="report-section"><h2>{n}. 자료 출처</h2><div className="table-wrap report-table"><table><thead><tr><th>자료</th><th>기간</th><th>수집일</th></tr></thead><tbody>{(sources.length ? sources : report.sources).map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.reference_period ?? '기간 미기록'}</td><td>{s.collected_at ? new Date(s.collected_at).toLocaleDateString('ko-KR') : '미수집'}</td></tr>)}</tbody></table></div>
+  return <section className="report-section" id="report-sources"><h2>{n}. 자료 출처</h2><div className="table-wrap report-table"><table><thead><tr><th>자료</th><th>기간</th><th>수집일</th></tr></thead><tbody>{(sources.length ? sources : report.sources).map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.reference_period ?? '기간 미기록'}</td><td>{s.collected_at ? new Date(s.collected_at).toLocaleDateString('ko-KR') : '미수집'}</td></tr>)}</tbody></table></div>
     {report.factors && <p className="muted">배출계수: 전력 {e?.factor ?? '미등록'} kgCO₂eq/kWh ({e && !e.assumed ? 'GIR 승인' : '확인 필요'}), 가스 {g?.factor ?? '미등록'} kgCO₂eq/kWh ({g?.assumed ? '가정' : '등록'})</p>}
   </section>;
+}
+
+/** 보고서 위 길잡이(화면 전용): 절로 바로 옮긴다. 값은 바꾸지 않는다. */
+function ReportNav({ items }: { items: Array<[string, string]> }) {
+  return <div className="report-nav no-print"><SectionNav label="보고서의 절" items={items.map(([id, label]) => ({ id, label }))} /></div>;
 }
 
 function ReportFooter({ report }: { report: Report }) {

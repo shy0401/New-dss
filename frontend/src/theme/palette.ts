@@ -52,6 +52,64 @@ export const TOKENS = {
 
 export type TokenName = keyof typeof TOKENS;
 
+/**
+ * 어두운 테마가 덮어쓰는 색. 값과 키는 src/styles/themes.css의 :root[data-theme="dark"]와 같아야 한다(palette.test.ts가 확인).
+ * 지표 램프 · 용도지역 색은 자료의 색이라 여기에 없다(테마와 무관). 계획안 · 에너지원 색은 같은 색상의 밝은 단계로 둔다.
+ */
+export const DARK_TOKENS = {
+  canvas: '#101419',
+  surface: '#1C232B',
+  'surface-sunk': '#222C35',
+  line: '#303D48',
+  'line-strong': '#455462',
+  ink: '#E1EAF0',
+  'ink-2': '#A1B2BF',
+  'ink-3': '#8C9CAB',
+  primary: '#25C7B5',
+  'primary-hover': '#46D9C8',
+  'on-primary': '#06201D',
+  'nav-bg': '#151B22',
+  'nav-ink': '#E1EAF0',
+  'nav-ink-2': '#A1B2BF',
+  'nav-active': '#183B3B',
+  focus: '#6DAAF7',
+  'select-line': '#F2F6F9',
+  'select-halo': '#101419',
+
+  danger: '#F07878', 'danger-bg': '#3C1F22',
+  warning: '#E8B65B', 'warning-bg': '#3A2E14',
+  success: '#46C991', 'success-bg': '#15332A',
+  info: '#6DAAF7', 'info-bg': '#18293F',
+
+  'prov-observed': '#5FD0A5', 'prov-observed-bg': '#15332A',
+  'prov-computed': '#7DB4F8', 'prov-computed-bg': '#18293F',
+  'prov-estimated': '#E8B65B', 'prov-estimated-bg': '#3A2E14',
+  'prov-scenario': '#B4C0D0', 'prov-scenario-bg': '#252E3A',
+  'prov-missing': '#A1B2BF', 'prov-missing-bg': '#212A33',
+  hatch: '#3A4753',
+
+  'plan-a': '#25C7B5', 'plan-b': '#F2C879', 'plan-c': '#A99BE0',
+  'series-electricity': '#25C7B5', 'series-gas': '#E0935A',
+} as const satisfies Partial<Record<TokenName, string>>;
+
+const d = DARK_TOKENS;
+/**
+ * 그림(ECharts) 속 색을 어두운 바탕에 맞추는 표: 밝은 테마 값 → 어두운 테마 값 (lib/chartTheme.ts의 themedOption이 씀).
+ * 바탕 · 글자 · 선은 어두운 테마 토큰으로, 계열 색은 같은 색상의 밝은 단계로 옮긴다. 값이 클수록 진하던 중립 순차(seq)는
+ * 어두운 바탕에서는 값이 클수록 밝게 둔다. 용도지역 · 용도 색(파스텔)은 그대로 읽히므로 옮기지 않는다.
+ */
+export const CHART_DARK: Readonly<Record<string, string>> = {
+  [TOKENS.surface]: d.surface, [TOKENS.canvas]: d.canvas, [TOKENS['surface-sunk']]: d['surface-sunk'],
+  [TOKENS.line]: d.line, [TOKENS['line-strong']]: d['line-strong'],
+  [TOKENS.ink]: d.ink, [TOKENS['ink-2']]: d['ink-2'], [TOKENS['ink-3']]: d['ink-3'],
+  [TOKENS.hatch]: d.hatch, [TOKENS['prov-missing-bg']]: d['prov-missing-bg'],
+  [TOKENS.primary]: d.primary, [TOKENS.info]: d.info, [TOKENS['prov-estimated']]: d['prov-estimated'],
+  [TOKENS.danger]: d.danger, [TOKENS.warning]: d.warning, [TOKENS.success]: d.success,
+  [TOKENS['series-gas']]: d['series-gas'], [TOKENS['plan-b']]: d['plan-b'], [TOKENS['plan-c']]: d['plan-c'], '#5E4BA0': d['plan-c'],
+  [TOKENS['seq-3']]: '#5F7388', [TOKENS['seq-4']]: '#8DA0B5', [TOKENS['seq-5']]: '#C2CEDA',
+  [TOKENS['gain-4']]: '#6CC08A',
+};
+
 /** Non-hex tokens used by the map (same strings as tokens.css). */
 export const LINE_ON_BASEMAP = 'rgba(255, 255, 255, .6)';
 export const POPOVER_SHADOW = '0 4px 16px rgba(28, 38, 34, .12)';

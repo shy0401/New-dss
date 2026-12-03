@@ -151,6 +151,12 @@ def test_printable_report_keeps_every_fact_in_assessment_order_and_escapes_text(
     assert '<b>태그</b>' not in html
     assert html.index('1. 검토 대상과 방법') < html.index('2. 온실가스 배출 현황') < html.index('4. 감축 목표와 필요 감축량') < html.index('5. 감축 방안') < html.index('7. 자료 범위와 한계')
     assert 'window.print()' in html and '@media print' in html
+    # 근거 해시 · 내부 코드는 저장 기록에만, 보고서에는 짧은 번호와 우리말 작성 방식(기준 문서 6절, 2026-12-02)
+    numbered = dict(s, id='0123abcd-4567-89ab-cdef-000000000000', evidence_hash='e3b0c44298fc1c14')
+    from app.area_report import area_markdown
+    for text in (area_html(numbered), area_markdown(numbered)):
+        assert 'SHA256' not in text and 'e3b0c44298fc' not in text and 'TEMPLATE' not in text
+        assert '보고서 번호' in text and '0123abcd' in text and '0123abcd-4567' not in text and '검증된 서식 문장' in text
     assert '신축 건물 전력 절감' in html and '자동 전환' in html
     key = dict(key_results(s))
     assert key['필요 감축량'] == '1.0 tCO2eq/년' and '목표까지 0.4 tCO2eq/년 부족' in key['감축 수단 조합']

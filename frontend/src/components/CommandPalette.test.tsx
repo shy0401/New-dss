@@ -34,11 +34,11 @@ describe('CommandPalette (빠른 이동)', () => {
     setup();
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: '색 테마' } });
-    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(screen.getAllByRole('option')).toHaveLength(3);
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('색 테마: 어둡게');
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('색 테마: 밝게');
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('light');
   });
 
   it('찾는 것이 없으면 안내하고, Esc로 닫는다', () => {

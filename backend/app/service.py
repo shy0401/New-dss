@@ -37,6 +37,57 @@ def monthly_energy(db,grid_id=None,year=2025,clause=None):
 
 _POOLED={}
 
+# 2026-12-03: the region-wide monthly sums and row counts of the dashboard read every energy row of the region. For the
+# original region that is nearly the whole table (24 million rows, 12 GB on a hard disk, database held to 2 GB): minutes
+# per request, so the dashboard ran past the 240 s proxy limit. The three results change only when a collection
+# finishes (a data-source row changes), so they are kept by that state, in memory and on disk, and counted once at a time
+# (docs/records/2026-12-03-default-region-codes.md).
+_REGIONAL={}
+_REGIONAL_LOCKS={}
+_REGIONAL_GUARD=None
+
+def regional_energy_stats(db,year,sc,clause):
+    """(regional monthly rows, energy row count, rows matched to a grid) of ``year`` in the region: kept until the
+    data-source rows change. The same three values as the direct queries."""
+    import json,os,threading,time
+    from pathlib import Path
+    from .quality import quality_stamp
+    global _REGIONAL_GUARD
+    if _REGIONAL_GUARD is None:_REGIONAL_GUARD=threading.Lock()
+    region=sc.code if sc is not None else 'all'
+    stamp=quality_stamp(db);key=(id(db.get_bind()),region,int(year),stamp)
+    hit=_REGIONAL.get(key)
+    if hit:return hit
+    root=os.getenv('DATA_DIR');path=Path(root)/'cache'/'dashboard'/f'{region}_{int(year)}.json' if root and not os.getenv('PYTEST_CURRENT_TEST') else None
+    def disk():
+        if path is None:return None
+        try:
+            data=json.loads(path.read_text(encoding='utf-8'))
+            if data.get('stamp')==stamp and time.time()-float(data.get('at',0))<24*3600:return (data['regional'],data['count'],data['matched'])
+        except (OSError,ValueError,KeyError):pass
+        return None
+    value=disk()
+    if value is None:
+        with _REGIONAL_GUARD:lock=_REGIONAL_LOCKS.setdefault(key,threading.Lock())
+        with lock:
+            value=_REGIONAL.get(key) or disk()
+            if value is None:
+                regional=monthly_energy(db,year=year,clause=clause)
+                within=EnergyMonthly.use_ym.between(f'{year}01',f'{year}12')
+                if clause is not None:within=within & clause
+                # One pass for both (2026-11-24): COUNT(grid_id) counts the rows with a grid (same as COUNT ... grid_id IS NOT NULL)
+                count,matched=db.execute(select(func.count(),func.count(EnergyMonthly.grid_id)).select_from(EnergyMonthly).where(within)).one()
+                value=(regional,int(count or 0),int(matched or 0))
+                if path is not None:
+                    try:
+                        path.parent.mkdir(parents=True,exist_ok=True);tmp=path.with_suffix('.tmp')
+                        tmp.write_text(json.dumps({'stamp':stamp,'at':time.time(),'regional':regional,'count':value[1],'matched':value[2]},ensure_ascii=False),encoding='utf-8');tmp.replace(path)
+                    except (OSError,TypeError,ValueError):pass
+    with _REGIONAL_GUARD:
+        if len(_REGIONAL)>256:_REGIONAL.clear();_REGIONAL_LOCKS.clear()
+        _REGIONAL[key]=value
+    return value
+
 def heating_group(heating_type):
     """'district' for 지역난방 (heat bought from a network: little gas), 'individual' otherwise, None when unknown."""
     text=str(heating_type or '').strip()
@@ -130,7 +181,10 @@ def _pooled_rows(db,year,sc):
     if hit and time.monotonic()-hit[0]<POOLED_TTL:return hit[1]
     code=EnergyMonthly.raw_record['kapt_code'].as_string()
     query=select(EnergyMonthly.energy_type,EnergyMonthly.use_ym,EnergyMonthly.usage_kwh,code).where(EnergyMonthly.use_ym.between(f'{year}01',f'{year}12'),EnergyMonthly.usage_kwh.is_not(None),code.is_not(None))
-    if sc is not None:query=query.where(sc.legal_clause(EnergyMonthly.sigungu_code))
+    # 2026-12-03: the region's own 법정 시·군·구 codes (index sigungu_code · use_ym). For the original region ``legal_clause``
+    # admitted every row no other region claims (nationwide 건축HUB rows since the bulk collection): not this city's pooled
+    # intensity, and a scan of most of the 24-million-row table (docs/records/2026-12-03-default-region-codes.md)
+    if sc is not None:query=query.where(EnergyMonthly.sigungu_code.in_(list(sc.legal_codes)) if sc.legal_codes else sc.legal_clause(EnergyMonthly.sigungu_code))
     try:rows=[{'energy_type':t,'use_ym':ym,'usage_kwh':v,'kapt_code':c} for t,ym,v,c in db.execute(query)]
     except Exception:
         db.rollback();return None
@@ -217,13 +271,14 @@ def sources_for(db,year=2025):
 
     Kept apart from ``dashboard`` so that the title block, which asks for the sources on every screen,
     does not make the server compute the whole dashboard (monthly energy, baselines, weather) each time."""
-    rows=[]
-    for r in db.scalars(select(DataSource).where(DataSource.status!='REPLACED')):
+    # 2026-12-03: the quality already counted, never a wait (a source not counted yet shows no score while one
+    # background thread counts it; docs/records/2026-12-03-quality-single-flight.md)
+    from .quality import cached_quality,quality_stamp
+    sources=list(db.scalars(select(DataSource).where(DataSource.status!='REPLACED')))
+    stamp=quality_stamp(db);ids=[r.id for r in sources];rows=[]
+    for r in sources:
         s=serialize(r)
-        try:
-            from .quality import dataset_quality
-            s['quality_scores']=dataset_quality(db,r.id,year)
-        except ImportError:pass
+        s['quality_scores']=cached_quality(db,r.id,year,stamp,ids)
         rows.append(s)
     return rows
 
@@ -254,13 +309,11 @@ def dashboard(db,grid_id=None,year=2025,region=None):
         selected=dict(id=grid_id,grid_id=grid_id,name=place_label(grid_admin_rows(db,grid_id),sc.short if sc else None),area_m2=250000,reason='사용자가 선택한 500m 분석 격자') if grid else None
     monthly=monthly_energy(db,selected_grid,year) if selected_grid else []
     clause=sc.legal_clause(EnergyMonthly.sigungu_code) if sc else None
-    regional=monthly_energy(db,year=year,clause=clause)
+    regional,count,matched=regional_energy_stats(db,year,sc,clause)
     totals={k:nullable_sum(r[k] for r in monthly) for k in ['electricity_kwh','gas_kwh','carbon_kg']}
     coverage={typ:sum(row[key] is not None for row in monthly) for typ,key in [('electricity_months','electricity_kwh'),('gas_months','gas_kwh')]}
     within=EnergyMonthly.use_ym.between(f'{year}01',f'{year}12')
     if clause is not None:within=within & clause
-    # One pass for both: COUNT(grid_id) counts the rows with a grid (same as the former second COUNT ... grid_id IS NOT NULL).
-    count,matched=db.execute(select(func.count(),func.count(EnergyMonthly.grid_id)).select_from(EnergyMonthly).where(within)).one()
     meta=(sector.metadata_json or {}) if sector and selected_grid==sector.grid_id else {}
     area=meta.get('baseline_floor_area_m2') if meta.get('baseline_year')==year else None
     from .grid_metrics import consistent_baseline,grid_energy_intensity

@@ -212,11 +212,11 @@ def get_dashboard(year:int=Query(DEFAULT_YEAR,ge=2000,le=2100),grid_id:str|None=
     from .overlays import grid_context
     with Session() as db:
         region=region or region_for_grid(db,grid_id)
-        sc=_scope(db,region)
-        data=dashboard(db,grid_id,year,region)
+        sc=_scope(db,region);laps=_laps()
+        data=dashboard(db,grid_id,year,region);_lap(laps,'dashboard')
         # Official context of the same grid (zoning, overlapping 행정동, buildings, K-apt complexes).
         selected=data['selected_sector']['grid_id'] if data['selected_sector'] else None
-        data['context']=grid_context(db,selected)
+        data['context']=grid_context(db,selected);_lap(laps,'context')
         # Every metered building of the same grid (건축HUB by 법정동, 2024-), next to the apartment figures.
         try:
             from .energy_parcels import grid_building_energy,map_properties as building_energy_properties
@@ -226,6 +226,7 @@ def get_dashboard(year:int=Query(DEFAULT_YEAR,ge=2000,le=2100),grid_id:str|None=
             data['building_energy']=dict(building_energy_properties(item,factor),year=year,complete=region_year_complete(db,region,year)) if item else None
         except Exception:
             db.rollback();data['building_energy']=None
+        _lap(laps,'building_energy');_report_laps('dashboard',laps,region,year)
         return data
 
 @app.get('/api/sources')
@@ -410,7 +411,15 @@ def grid_energy_properties(db,year,factors,sc=None):
     within=EnergyMonthly.use_ym.between(f'{year}01',f'{year}12')
     clause=sc.legal_clause(EnergyMonthly.sigungu_code) if sc is not None else None
     if clause is not None:within=within & clause
-    rows=db.scalars(select(EnergyMonthly).where(within,EnergyMonthly.grid_id.is_not(None),EnergyMonthly.usage_kwh.is_not(None))).all()
+    # 2026-12-03: only the region's own grids are shown, so only their rows are read (index on grid_id · use_ym, in
+    # chunks). The region clause stays, so the rows are the same as before. For the original region the old read
+    # (every matched row of the year that no other region claims) was millions of rows (docs/records/2026-12-03-default-region-codes.md).
+    if sc is not None and sc.grid_ids:
+        ids=sorted(sc.grid_ids);rows=[]
+        for start in range(0,len(ids),1000):
+            rows.extend(db.scalars(select(EnergyMonthly).where(within,EnergyMonthly.grid_id.in_(ids[start:start+1000]),EnergyMonthly.usage_kwh.is_not(None))).all())
+    else:
+        rows=db.scalars(select(EnergyMonthly).where(within,EnergyMonthly.grid_id.is_not(None),EnergyMonthly.usage_kwh.is_not(None))).all()
     result={}
     for r in rows:
         p=result.setdefault(r.grid_id,{'electricity_kwh':None,'gas_kwh':None,'electricity_months':set(),'gas_months':set(),'parcels':set()})
@@ -463,34 +472,47 @@ def _level(db,code):
     from .regions import detail_level,get_region
     return detail_level(get_region(db,code)) if code!=DEFAULT_REGION else 'DETAILED'
 
+# 2026-12-03: per-stage timing of the heavy screens, printed to the api log when the whole call took over 5 s
+# (DSS_TIMING=1 prints every call). Values are not changed; this only says where the seconds went.
+def _laps():return [time.monotonic()]
+def _lap(laps,name):laps.append((name,time.monotonic()))
+def _report_laps(what,laps,*ctx):
+    total=laps[-1][1]-laps[0]
+    if total<5 and os.getenv('DSS_TIMING','0')!='1':return
+    prev=laps[0];parts=[]
+    for name,at in laps[1:]:
+        parts.append(f'{name} {at-prev:.1f}');prev=at
+    print(f'timing {what} {ctx}: total {total:.1f}s · '+' · '.join(parts))
+
 @app.get('/api/map')
 def map_data(request:Request,year:int=Query(DEFAULT_YEAR,ge=2000,le=2100),region:str|None=Query(None,max_length=10)):
     from .domain import carbon_kg
     from .overlays import city_boundary,complex_features,grid_building_summary
     from .service import region_sector
     with Session() as db:
-        sc=_scope(db,region)
+        sc=_scope(db,region);laps=_laps()
         ids=sorted(sc.grid_ids)
-        sector=region_sector(db,sc)
-        factors=factors_for(db,year)
-        energy=grid_energy_properties(db,year,factors,sc)
-        zoning=grid_zoning_summary(db,sc.grid_ids)
-        buildings=grid_building_summary(db,sc.grid_ids)
-        complexes=complex_features(db,sc)
+        sector=region_sector(db,sc);_lap(laps,'sector')
+        factors=factors_for(db,year);_lap(laps,'factors')
+        energy=grid_energy_properties(db,year,factors,sc);_lap(laps,'energy')
+        zoning=grid_zoning_summary(db,sc.grid_ids);_lap(laps,'zoning')
+        buildings=grid_building_summary(db,sc.grid_ids);_lap(laps,'buildings')
+        complexes=complex_features(db,sc);_lap(laps,'complexes')
         from .sgis_grid import grid_metric_properties
-        sgis_props=grid_metric_properties(db,ids)
+        sgis_props=grid_metric_properties(db,ids);_lap(laps,'sgis_props')
         from .sgis_grid500 import grid500_properties,coverage as grid500_coverage,project_code
-        grid500=grid500_properties(db,ids)
+        grid500=grid500_properties(db,ids);_lap(laps,'grid500')
         from .register_grid import grid_register_summary,map_properties as register_properties
         from .building_use import reconcile_with_register
-        register=grid_register_summary(db,sc.grid_ids)
+        register=grid_register_summary(db,sc.grid_ids);_lap(laps,'register')
         from .energy_parcels import grid_building_energy,map_properties as building_energy_properties,region_year_complete
-        building_energy=grid_building_energy(db,year,sc.grid_ids)
+        building_energy=grid_building_energy(db,year,sc.grid_ids);_lap(laps,'building_energy')
         from .sgis_grid_official import official_codes,meta as official_grid_meta
-        official=official_codes(db)
+        official=official_codes(db);_lap(laps,'official')
         # 팀 데이터셋(탄소공간지도 500m 배출, 국토통계지도 100m 합; 국토통계는 공개 게이트웨이 응답에서 뺌)
         from .team_grid import map_properties as team_properties,is_public
-        team=team_properties(db,sc.code,year,ids,public=is_public(request),register_ids=register.keys())
+        team=team_properties(db,sc.code,year,ids,public=is_public(request),register_ids=register.keys());_lap(laps,'team')
+        _lap(laps,'done');_report_laps('map',laps,sc.code,year)
         e_factor=(factors.get('ELECTRICITY') or {}).get('factor')
         by_grid={}
         for feature in complexes['features']:

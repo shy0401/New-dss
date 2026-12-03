@@ -1,5 +1,5 @@
 import type { EChartsOption } from 'echarts';
-import { FONT_STACK, POPOVER_SHADOW, TOKENS } from '../theme/palette';
+import { CHART_DARK, DARK_TOKENS, FONT_STACK, POPOVER_SHADOW, TOKENS } from '../theme/palette';
 
 /**
  * 차트 규칙 (DESIGN.md 5): 격자선 --line, 축 글자 12px --ink-3, 주 계열 1.5px.
@@ -9,6 +9,38 @@ import { FONT_STACK, POPOVER_SHADOW, TOKENS } from '../theme/palette';
 export const SERIES = { electricity: TOKENS['series-electricity'], gas: TOKENS['series-gas'], temperature: TOKENS.primary, neutral: TOKENS['ink-2'] };
 export type LineStyleKind = 'solid' | 'estimated' | 'scenario';
 const DASH: Record<LineStyleKind, 'solid' | number[]> = { solid: 'solid', estimated: [4, 3], scenario: [1, 3] };
+
+export type ChartTheme = 'light' | 'dark';
+const HEX = /^#[0-9a-f]{6}$/i;
+const isPlain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+
+/**
+ * 그림 옵션을 화면 테마에 맞춘다 (DESIGN.md 4.7). 옵션은 밝은 테마 색(TOKENS)으로 짓고, 어두운 테마에서는 Chart가 그리기 직전에
+ * 이 함수로 바탕 · 글자 · 선 · 계열 색을 어두운 바탕용으로 바꾼다(theme/palette.ts의 CHART_DARK). 값 · 축 · 문구는 건드리지 않는다.
+ * 결측 해치(canvas 무늬)는 그 테마의 무늬로 다시 만든다. 표에 없는 색(용도지역 등 자료의 색)은 그대로 둔다.
+ */
+export function themedOption<T>(option: T, theme: ChartTheme): T {
+  if (theme !== 'dark') return option;
+  const walk = (value: unknown): unknown => {
+    if (typeof value === 'string') return HEX.test(value) ? CHART_DARK[value.toUpperCase()] ?? value : value;
+    if (Array.isArray(value)) return value.map(walk);
+    if (isPlain(value)) {
+      if (value.repeat === 'repeat' && 'image' in value) return hatchFill('dark');
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)]));
+    }
+    return value;   // 함수(formatter) · 숫자 · DOM 요소는 그대로
+  };
+  return walk(option) as T;
+}
+
+/** ECharts가 스스로 고르는 글자 · 선 색(옵션에 색을 적지 않은 곳)의 기본값. 어두운 테마에서만 넘긴다. */
+export function chartDefaults(theme: ChartTheme): Record<string, unknown> | undefined {
+  if (theme !== 'dark') return undefined;
+  const text = { color: DARK_TOKENS['ink-2'] };
+  const axis = { axisLine: { lineStyle: { color: DARK_TOKENS['line-strong'] } }, axisLabel: text, nameTextStyle: text, splitLine: { lineStyle: { color: DARK_TOKENS.line } } };
+  const label = { label: text };
+  return { textStyle: text, title: { textStyle: { color: DARK_TOKENS.ink } }, legend: { textStyle: text }, categoryAxis: axis, valueAxis: axis, timeAxis: axis, logAxis: axis, bar: label, line: label, pie: label, scatter: label };
+}
 
 export function baseChart(overrides: EChartsOption = {}): EChartsOption {
   return {
@@ -29,14 +61,15 @@ export function lineSeries(name: string, data: Array<number | null>, color: stri
 }
 
 /** ECharts pattern fill for missing bands (browser canvas); falls back to the flat missing background. */
-export function hatchFill(): string | { image: HTMLCanvasElement; repeat: 'repeat' } {
-  if (typeof document === 'undefined') return TOKENS['prov-missing-bg'];
+export function hatchFill(theme: ChartTheme = 'light'): string | { image: HTMLCanvasElement; repeat: 'repeat' } {
+  const bg = theme === 'dark' ? DARK_TOKENS['prov-missing-bg'] : TOKENS['prov-missing-bg'];
+  if (typeof document === 'undefined') return bg;
   const canvas = document.createElement('canvas');
   const size = 8; canvas.width = size; canvas.height = size;
   const ctx = canvas.getContext?.('2d');
-  if (!ctx) return TOKENS['prov-missing-bg'];
-  ctx.fillStyle = TOKENS['prov-missing-bg']; ctx.fillRect(0, 0, size, size);
-  ctx.strokeStyle = TOKENS.hatch; ctx.lineWidth = 1;
+  if (!ctx) return bg;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = theme === 'dark' ? DARK_TOKENS.hatch : TOKENS.hatch; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, size); ctx.lineTo(size, 0); ctx.moveTo(-2, 2); ctx.lineTo(2, -2); ctx.moveTo(size - 2, size + 2); ctx.lineTo(size + 2, size - 2); ctx.stroke();
   return { image: canvas, repeat: 'repeat' };
 }

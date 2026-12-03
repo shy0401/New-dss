@@ -321,3 +321,32 @@ def test_a_split_old_dong_goes_to_the_new_dong_whose_parcel_exists(tmp_path, mon
     got = sorted((r["sigungu_code"], r["bun"], r["energy_type"]) for r in inserted)
     assert got == [("41595", "0162", "ELECTRICITY"), ("41595", "0162", "GAS"), ("41597", "0500", "ELECTRICITY"), ("41597", "0500", "GAS")]
     assert stats["split_dong_unplaced"] == 2                                     # 0999: 어느 쪽에도 필지가 없음(전기 · 가스)
+
+
+
+def test_parcel_map_is_checked_by_a_cheap_signal_and_reread_only_when_rows_changed(monkeypatch):
+    """2026-12-03: 전주's parcel map (209k parcels) was counted through the grid index on every call after 30 s
+    (47~150 s on the PC's hard disk). The check is now one cheap signal (row-change counters on PostgreSQL, a count
+    elsewhere) asked at most every few seconds, and the map is re-read only when the signal moved."""
+    from app import energy_parcels
+    from app.energy_parcels import _parcel_grid
+    db, ParcelGrid = _parcel_db()
+    energy_parcels._PARCEL_CHECKED.clear()
+    monkeypatch.setattr(energy_parcels, 'PARCEL_GRID_RECHECK_S', 0.0)
+    db.add_all([ParcelGrid(pnu='5211311600100110000', grid_id='g1'), ParcelGrid(pnu='5211311600100120000', grid_id='g1')])
+    db.commit()
+    reads = []
+    real = db.execute
+
+    def execute(stmt, *a, **k):
+        if 'parcel_grid.pnu' in str(stmt):
+            reads.append(1)
+        return real(stmt, *a, **k)
+
+    monkeypatch.setattr(db, 'execute', execute)
+    assert len(_parcel_grid(db, {'g1'})) == 2 and len(reads) == 1
+    assert len(_parcel_grid(db, {'g1'})) == 2 and len(reads) == 1  # signal unchanged: no re-read
+    db.add(ParcelGrid(pnu='5211311600100130000', grid_id='g1'))
+    db.commit()
+    assert len(_parcel_grid(db, {'g1'})) == 3 and len(reads) == 2  # rows changed: re-read once
+    assert len(_parcel_grid(db, {'g1'})) == 3 and len(reads) == 2

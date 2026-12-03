@@ -42,10 +42,17 @@ def model_rows(db,year,typ,region=None):
     if clause is not None:within=within & clause
     parcels=defaultdict(dict)
     kapt=EnergyMonthly.raw_record['kapt_code'].as_string()  # the one key used, not the whole JSON record (U1)
-    for grid,ym,kwh,code in db.execute(select(EnergyMonthly.grid_id,EnergyMonthly.use_ym,EnergyMonthly.usage_kwh,kapt)
-                                       .where(within,EnergyMonthly.energy_type==typ,EnergyMonthly.grid_id.is_not(None),EnergyMonthly.usage_kwh.is_not(None))):
-        if code and code in complexes:
-            months=parcels[(grid,code)];months[ym]=months.get(ym,0.0)+float(kwh)
+    # 2026-12-03: the region's own grids, in chunks (index grid_id · use_ym); the model is of these grids. The region clause
+    # stays. For the original region the old read scanned most of the 24-million-row table (docs/records/2026-12-03-default-region-codes.md)
+    ids=sorted(sc.grid_ids)
+    # a region without registered grids (legacy database): every row with a grid, as before
+    chunks=[ids[start:start+1000] for start in range(0,len(ids),1000)] if ids else [None]
+    for chunk in chunks:
+        grid_cond=EnergyMonthly.grid_id.in_(chunk) if chunk is not None else EnergyMonthly.grid_id.is_not(None)
+        for grid,ym,kwh,code in db.execute(select(EnergyMonthly.grid_id,EnergyMonthly.use_ym,EnergyMonthly.usage_kwh,kapt)
+                                           .where(within,EnergyMonthly.energy_type==typ,grid_cond,EnergyMonthly.usage_kwh.is_not(None))):
+            if code and code in complexes:
+                months=parcels[(grid,code)];months[ym]=months.get(ym,0.0)+float(kwh)
     chosen=defaultdict(list)
     for (grid,code),months in parcels.items():
         area=areas.get(code);info=complexes.get(code)

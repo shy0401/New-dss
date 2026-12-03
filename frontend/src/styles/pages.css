@@ -1,6 +1,6 @@
 /* 화면별 배치 (DESIGN.md 4–5): 대시보드, 분석, 모델, 시뮬레이션, 수집 데이터, 출처 상세. */
 
-.section-label { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; margin: var(--sp-5) 0 var(--sp-3); }
+.section-label { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; margin: var(--sp-4) 0 var(--sp-2); }
 .section-label h2 { font-size: var(--fs-panel); }
 .section-label span { color: var(--ink-2); font-size: var(--fs-caption); }
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }

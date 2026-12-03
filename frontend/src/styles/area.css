@@ -98,6 +98,19 @@
 .area-report-body header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .area-report-body h3 { font-size: var(--fs-panel); }
 .area-report-body > p { margin: 0 0 var(--sp-2); font-size: var(--fs-body); line-height: 1.7; }
+/* 지역 보고서의 핵심 결과: 수치 하나인 줄은 카드, 문장인 줄은 표처럼 (인쇄용 보기와 같은 모양) */
+.area-report-key { margin: 0 0 var(--sp-3); }
+.key-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: var(--sp-2); }
+.key-tile { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-top: 3px solid var(--primary); border-radius: var(--r-control); background: var(--surface-sunk); }
+.key-tile span { display: block; color: var(--ink-2); font-size: var(--fs-caption); line-height: 1.4; }
+.key-tile b { display: block; margin-top: 2px; font-size: var(--fs-panel); font-weight: 700; line-height: 1.3; }
+.key-lines { margin: var(--sp-2) 0 0; border-top: 1px solid var(--line); }
+.key-lines > div { display: grid; grid-template-columns: minmax(150px, 26%) 1fr; gap: var(--sp-3); padding: 6px 2px; border-bottom: 1px solid var(--line); }
+.key-lines dt { color: var(--ink-2); font-size: var(--fs-caption); }
+.key-lines dd { margin: 0; font-size: var(--fs-label); font-weight: 600; }
+.area-report-body .fold { margin-top: var(--sp-2); background: transparent; }
+.area-report-body .fold-body > p { margin: 0 0 var(--sp-2); font-size: var(--fs-label); line-height: 1.7; color: var(--ink-2); }
+@media (max-width: 760px) { .key-lines > div { grid-template-columns: 1fr; gap: 0; } }
 .area-report-body details { margin-top: var(--sp-3); font-size: var(--fs-label); color: var(--ink-2); }
 .area-report-body details ul { margin: var(--sp-2) 0 0; padding-left: 18px; line-height: 1.6; }
 .area-report-body blockquote { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); border-left: 3px solid var(--line-strong); color: var(--ink-3); }

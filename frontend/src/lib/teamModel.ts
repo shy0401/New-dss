@@ -100,7 +100,7 @@ export function siteLabel(kind: string | null | undefined): string {
 export function statusText(s: TeamStatus | null): string {
   if (!s) return '모델 상태 확인 중…';
   switch (s.status) {
-    case 'ready': return `학습 완료${s.train_seconds ? ` (${Math.round(s.train_seconds)}초)` : ''} · ${s.train ?? ''}`;
+    case 'ready': return '학습 완료';   // 학습에 걸린 시간 · 묶음 이름은 화면에 싣지 않는다(2026-12-02, 모델 화면의 검증 표에 있음)
     case 'training': return '변화 모델을 학습하는 중입니다(1~3분). 잠시 뒤 예측할 수 있습니다.';
     case 'starting': return '모델 서비스를 시작하는 중입니다.';
     case 'restricted': return s.reason ?? '공개 시연 주소에서는 쓸 수 없습니다.';

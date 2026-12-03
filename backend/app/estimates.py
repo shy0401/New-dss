@@ -257,8 +257,15 @@ def _register_first_year(db: Any, sigungu: Iterable[str]) -> tuple[dict[str, int
     if not codes:
         return first, unknown
     try:
-        rows = db.execute(select(BuildingRegister.parcel_code, BuildingRegister.approval_year)
-                          .where(func.substr(BuildingRegister.parcel_code, 1, 5).in_(codes)))
+        query = select(BuildingRegister.parcel_code, BuildingRegister.approval_year).where(func.substr(BuildingRegister.parcel_code, 1, 5).in_(codes))
+        # 2026-12-03: digit-only ranges let the parcel_code index answer this (the substr() filter still decides the rows;
+        # without the ranges the whole 10 GB register was read, see energy_parcels._read_register_area)
+        from sqlalchemy import and_, or_
+        ranges = [and_(BuildingRegister.parcel_code >= code, BuildingRegister.parcel_code < str(int(code) + 1).zfill(len(code)))
+                  for code in codes if code.isdigit()]
+        if ranges and len(ranges) == len(codes):
+            query = query.where(or_(*ranges))
+        rows = db.execute(query)
         for pnu, year in rows:
             if not pnu:
                 continue
