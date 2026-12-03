@@ -106,6 +106,7 @@ def build_parcel_grid(db: Any, sigungu_codes: Any = None) -> int:
         return 0
     place_missing_parcels(db, scope)
     _GRID_CACHE.clear()
+    _PARCEL_CHECKED.clear()
     return db.scalar(select(func.count()).select_from(ParcelGrid)) or 0
 
 
@@ -152,6 +153,7 @@ def place_missing_parcels(db: Any, sigungu_codes: Any = None) -> dict[str, int]:
     except Exception:  # noqa: BLE001 - parcel_grid or energy_monthly not created yet
         db.rollback()
     _GRID_CACHE.clear()
+    _PARCEL_CHECKED.clear()  # 2026-12-03: the parcel map is re-counted on the next call (same process)
     return stats
 
 
@@ -498,7 +500,7 @@ def region_year_complete(db: Any, region: str | None, year: int) -> bool:
 # (None = every parcel): a region's map no longer reads the whole country, and collecting another region does
 # not change its row count, so its cache stays valid while other regions are being collected.
 _GRID_CACHE: dict[tuple[int, Any], tuple[tuple[int, int], dict[str, dict[str, Any]]]] = {}
-_PARCEL_GRID: dict[Any, tuple[int, dict[str, str]]] = {}
+_PARCEL_GRID: dict[Any, tuple[str, dict[str, str]]] = {}
 _CACHE_SLOTS = 12
 # The row count behind a cached year is checked at most every RECHECK_S seconds (the count itself took 0.6 s
 # for 전주 and was paid by every map, year change and detail panel). New rows show up within that time.
@@ -582,6 +584,7 @@ def place_by_address(db: Any, sigungu_codes: list[str], *, client: Any | None = 
         db.commit()
         stats["placed"] += 1
     _GRID_CACHE.clear()
+    _PARCEL_CHECKED.clear()  # 2026-12-03: the parcel map is re-counted on the next call (same process)
     return stats
 
 
@@ -589,30 +592,83 @@ def _cells_key(grid_ids: Any) -> Any:
     return None if grid_ids is None else frozenset(grid_ids)
 
 
-def _parcel_grid(db: Any, grid_ids: Any = None) -> dict[str, str]:
-    """PNU → grid, for the parcels inside ``grid_ids`` (None: all), cached per row count."""
-    key = _cells_key(grid_ids)
+# 2026-12-03: the parcel → grid map of a region (전주: 209k parcels) was counted through the grid index on every call
+# after 30 s; with 4.6M parcels on a hard disk and the database held to 2 GB that took 47 s (seq scan) to 150 s (index,
+# under load). On PostgreSQL the check is now the table's insert · update · delete counters (pg_stat_user_tables, one
+# catalog row): they move within a second of any placement, from any process, and a crash resets them (which only
+# re-reads once). Other engines (tests) still count the rows. The map is kept on disk across restarts
+# (DATA_DIR/cache/parcel-grid/<key>.json) and re-read when the counters moved.
+_PARCEL_CHECKED: dict[Any, float] = {}
+PARCEL_GRID_RECHECK_S = float(os.getenv("DSS_PARCEL_GRID_RECHECK_S", "5"))  # the counters are asked at most this often
+
+
+def _parcel_grid_disk(key: Any) -> Path | None:
+    root = os.getenv("DATA_DIR")
+    if not root or os.getenv("PYTEST_CURRENT_TEST"):
+        return None
+    import hashlib
+    name = "all" if key is None else hashlib.sha256(",".join(sorted(key)).encode()).hexdigest()[:16]
+    return Path(root) / "cache" / "parcel-grid" / f"{name}.json"
+
+
+def _parcel_grid_signal(db: Any, key: Any) -> str | None:
+    """What must be unchanged for a kept parcel map to be current: on PostgreSQL the table's row-change counters,
+    elsewhere the row count of the asked cells. None: the table is not there."""
     try:
+        if db.get_bind().dialect.name == "postgresql":
+            row = db.execute(text("SELECT n_tup_ins, n_tup_upd, n_tup_del, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'parcel_grid'")).first()
+            if row is not None:
+                return "pg:" + ",".join(str(v) for v in row)
         if key is None:
-            count = db.scalar(select(func.count()).select_from(ParcelGrid)) or 0
-        else:
-            ids = sorted(key)
-            count = sum(db.scalar(select(func.count()).select_from(ParcelGrid).where(ParcelGrid.grid_id.in_(ids[i:i + 2000]))) or 0
-                        for i in range(0, len(ids), 2000))
+            return "n:" + str(db.scalar(select(func.count()).select_from(ParcelGrid)) or 0)
+        ids = sorted(key)
+        return "n:" + str(sum(db.scalar(select(func.count()).select_from(ParcelGrid).where(ParcelGrid.grid_id.in_(ids[i:i + 2000]))) or 0
+                             for i in range(0, len(ids), 2000)))
     except Exception:  # noqa: BLE001 - table not created yet
         db.rollback()
-        return {}
+        return None
+
+
+def _parcel_grid(db: Any, grid_ids: Any = None) -> dict[str, str]:
+    """PNU → grid, for the parcels inside ``grid_ids`` (None: all); re-read when the table's rows changed."""
+    import json
+    key = _cells_key(grid_ids)
     hit = _PARCEL_GRID.get(key)
-    if hit is None or hit[0] != count:
+    checked = _PARCEL_CHECKED.get(key)
+    if hit is not None and checked is not None and time.monotonic() - checked < min(PARCEL_GRID_RECHECK_S, RECHECK_S):
+        return hit[1]
+    signal = _parcel_grid_signal(db, key)
+    if signal is None:
+        return hit[1] if hit is not None else {}
+    path = _parcel_grid_disk(key)
+    if hit is None and path is not None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data.get("signal") == signal:
+                hit = (signal, dict(data["value"]))
+                _PARCEL_GRID[key] = hit
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    if hit is None or hit[0] != signal:
         if key is None:
             value = dict(db.execute(select(ParcelGrid.pnu, ParcelGrid.grid_id)).all())
         else:
+            ids = sorted(key)
             value = {}
             for i in range(0, len(ids), 2000):
                 value.update(db.execute(select(ParcelGrid.pnu, ParcelGrid.grid_id).where(ParcelGrid.grid_id.in_(ids[i:i + 2000]))).all())
-        if len(_PARCEL_GRID) >= _CACHE_SLOTS:
+        if len(_PARCEL_GRID) >= _CACHE_SLOTS and key not in _PARCEL_GRID:
             _PARCEL_GRID.pop(next(iter(_PARCEL_GRID)))
-        _PARCEL_GRID[key] = (count, value)
+        _PARCEL_GRID[key] = (signal, value)
+        if path is not None:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps({"signal": signal, "at": time.time(), "value": value}), encoding="utf-8")
+                tmp.replace(path)
+            except (OSError, TypeError, ValueError):
+                pass
+    _PARCEL_CHECKED[key] = time.monotonic()
     return _PARCEL_GRID[key][1]
 
 
