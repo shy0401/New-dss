@@ -64,3 +64,24 @@ def test_without_counters_only_the_fixed_time_applies_and_failed_reads_are_not_k
     assert memo.get(None, "k", lambda: next(values)) == 8           # no counters: re-read after the fixed time
     data_stamp.forget_all()
     assert len(memo) == 0
+
+
+def test_pooled_rows_are_read_again_when_the_regions_change(monkeypatch):
+    """Accuracy re-check 2026-12-03: the rows a region pools come from its 법정 codes (or, without codes, from the codes the
+    other regions claim), so the memo is keyed by those codes and also watches study_regions."""
+    from types import SimpleNamespace
+    from app import service
+    assert service._POOLED_ROWS.tables == ("energy_monthly", "study_regions")
+    reads = []
+    monkeypatch.setattr(service, "_read_pooled_rows", lambda db, year, sc: reads.append(sc.legal_codes) or [])
+    db = SimpleNamespace(get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="sqlite")))
+    service._pooled_rows(db, 2024, SimpleNamespace(code="X", legal_codes=("52111",)))
+    service._pooled_rows(db, 2024, SimpleNamespace(code="X", legal_codes=("52111",)))
+    service._pooled_rows(db, 2024, SimpleNamespace(code="X", legal_codes=("52111", "52113")))
+    assert reads == [("52111",), ("52111", "52113")]
+
+
+def test_an_empty_or_failed_coverage_read_is_not_kept(monkeypatch):
+    """Accuracy re-check 2026-12-03: a failed read gives an empty summary; it is asked again instead of being kept."""
+    from app import sgis_grid500
+    assert sgis_grid500._COVERAGE.keep({"rows": 0}) is False and sgis_grid500._COVERAGE.keep({"rows": 12}) is True

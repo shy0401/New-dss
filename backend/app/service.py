@@ -175,12 +175,15 @@ def district_heat_text(est):
 POOLED_TTL=300.0
 # then kept while their table is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
 from .data_stamp import StampedMemo  # noqa: E402
-_POOLED_ROWS=StampedMemo(('energy_monthly',),POOLED_TTL,slots=64,keep=lambda rows:rows is not None)
+# study_regions too (accuracy re-check, same day): which rows a region reads comes from its 법정 codes, and for a region
+# without codes from the codes the other regions claim (legal_clause), so a region added or changed reads again at once
+_POOLED_ROWS=StampedMemo(('energy_monthly','study_regions'),POOLED_TTL,slots=64,keep=lambda rows:rows is not None)
 _SLIM_COMPLEXES=StampedMemo(('apartment_complexes',),POOLED_TTL,slots=1)
 
 def _pooled_rows(db,year,sc):
     """The K-apt-linked monthly energy rows of a region-year (None on a query error), kept for POOLED_TTL."""
-    return _POOLED_ROWS.get(db,(sc.code if sc is not None else '*',year),lambda:_read_pooled_rows(db,year,sc))
+    key=(sc.code,tuple(sorted(sc.legal_codes or ())),year) if sc is not None else ('*',(),year)
+    return _POOLED_ROWS.get(db,key,lambda:_read_pooled_rows(db,year,sc))
 
 def _read_pooled_rows(db,year,sc):
     code=EnergyMonthly.raw_record['kapt_code'].as_string()

@@ -138,9 +138,10 @@ NARRATIVE_MAX_TOKENS = 1280
 # minus the area analysis itself. Keeping the model loaded for 10 minutes avoids the reload between consecutive reports.
 NARRATIVE_TIMEOUT_S = 180
 NARRATIVE_KEEP_ALIVE = "10m"
-# One report waits at most this long for everything (2026-12-03 S5, budget.py): the team change model (up to 230 s) and the
-# narrative (up to 180 s) used to run one after the other past the 240 s nginx cut. Each waits only what is left; a narrative
-# with less than NARRATIVE_MIN_S left is not asked and the report is written from the engine sentences (TEMPLATE_FALLBACK).
+# One report's time budget (2026-12-03 S5, budget.py): the team change model (up to 230 s) and the narrative (up to 180 s)
+# used to run one after the other past the 240 s nginx cut. Only the narrative gives way: it waits what is left, and with
+# less than NARRATIVE_MIN_S left it is not asked and the report keeps the engine sentences (TEMPLATE_FALLBACK, the same
+# verified numbers, the reason shown). The change model always keeps its own full limit (accuracy re-check, same day).
 REPORT_BUDGET_S = 200.0
 NARRATIVE_MIN_S = 20.0
 NO_TIME_FOR_NARRATIVE = "보고서 시간 한도({sec:.0f}초) 안에 요약 문장을 만들 시간이 남지 않아 검증된 서식으로 작성했습니다."

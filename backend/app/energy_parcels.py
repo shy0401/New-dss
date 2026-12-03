@@ -524,10 +524,35 @@ def _grid_energy_disk(key: tuple[int, Any]) -> Path | None:
     return Path(root) / "cache" / "grid-energy" / f"{int(year)}_{name}.json"
 
 
+# The code that turns the rows into the values (accuracy re-check, 2026-12-03): the disk copy outlives the api image, so a
+# release that changes a rule here (MIN_KWH_PER_M2, complete-year tests, the register's floor-area keys) must not be served
+# the values of the old rule. Any change to these files makes every copy unused once.
+_GRID_ENERGY_CODE = ("energy_parcels.py", "grid_metrics.py", "official.py", "domain.py")
+
+
+def _code_fingerprint() -> str:
+    import hashlib
+    digest = hashlib.sha256()
+    for name in _GRID_ENERGY_CODE:
+        digest.update((Path(__file__).with_name(name)).read_bytes())
+    return digest.hexdigest()[:16]
+
+
+_GRID_ENERGY_CODE_ID: list[str] = []
+
+
 def _grid_energy_signal(db: Any) -> str | None:
-    """The tables' row-change counters on PostgreSQL; None elsewhere (no disk copy is used then)."""
+    """The code fingerprint and the tables' row-change counters on PostgreSQL; None elsewhere (no disk copy is used then)."""
     from .data_stamp import table_stamp
-    return table_stamp(db, GRID_ENERGY_TABLES)
+    stamp = table_stamp(db, GRID_ENERGY_TABLES)
+    if stamp is None:
+        return None
+    try:
+        if not _GRID_ENERGY_CODE_ID:
+            _GRID_ENERGY_CODE_ID.append(_code_fingerprint())
+    except OSError:
+        return None  # the source cannot be read: no disk copy
+    return "code:" + _GRID_ENERGY_CODE_ID[0] + ";" + stamp
 
 
 def _grid_energy_load(db: Any, key: tuple[int, Any]) -> tuple[str | None, tuple[tuple[int, int], dict[str, dict[str, Any]]] | None]:
@@ -672,7 +697,7 @@ def _parcel_grid_signal(db: Any, key: Any) -> str | None:
         from .data_stamp import table_stamp
         stamp = table_stamp(db, ("parcel_grid",))
         if stamp is not None:
-            return "pg:" + stamp.split(":", 1)[1]
+            return "pg:" + stamp  # with the server's start time (accuracy re-check 2026-12-03): kept maps are read once more
         if key is None:
             return "n:" + str(db.scalar(select(func.count()).select_from(ParcelGrid)) or 0)
         ids = sorted(key)
@@ -885,9 +910,13 @@ def grid_building_energy(db: Any, year: int, grid_ids: Any = None) -> dict[str, 
                             "kwh": float(kwh) if kwh is not None else None})
         if len(_GRID_CACHE) >= _CACHE_SLOTS and key not in _GRID_CACHE:
             _GRID_CACHE.pop(next(iter(_GRID_CACHE)))
-        _GRID_CACHE[key] = (stamp, summarize_parcels(parcels, grid_of, _register_area(db, sigungu)))
-        # the signal read before the rows: a change during the read leaves an older signal, so the copy is not used
-        _grid_energy_save(key, signal, _GRID_CACHE[key])
+        area_of = _register_area(db, sigungu)
+        _GRID_CACHE[key] = (stamp, summarize_parcels(parcels, grid_of, area_of))
+        # the signal read before the rows: a change during the read leaves an older signal, so the copy is not used.
+        # Not kept on disk when the register read gave nothing for metered parcels (a failed read returns {}): the cells'
+        # floor areas would stay empty across restarts (accuracy re-check 2026-12-03)
+        if area_of or not parcels:
+            _grid_energy_save(key, signal, _GRID_CACHE[key])
     _CHECKED[key] = time.monotonic()
     return _GRID_CACHE[key][1]
 

@@ -25,8 +25,6 @@ def fresh_region_grid_cache():
     from app.regions import forget_region_cache
     forget_region_cache()
     forget_all()  # the table-stamped memories (2026-12-03 M5) too
-    from app.team_model import forget_status
-    forget_status()  # the 5-second team-model /status memo (S5)
     yield
 
 

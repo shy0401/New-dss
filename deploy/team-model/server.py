@@ -587,22 +587,27 @@ def predict_paths(P: Any, ctx: Any, paths: list[Path], settings: Any, change: An
                 seen.setdefault(row.tobytes(), row)
         return numpy.zeros(len(frame))
 
+    # Anything unexpected while collecting or batching (the cells see 0 in pass 1; a later team code could divide by it)
+    # falls back to one by one, so the batching can never fail a request the plain path answers (accuracy re-check 12-03)
     try:
-        for m in models:
-            m.predict = record
-        each()
-    finally:
-        for m in models:
-            vars(m).pop("predict", None)
-    if not plain[0] or not seen:
-        return each()
-    keys = list(seen)
-    table = pandas.DataFrame(numpy.vstack([seen[k] for k in keys]), columns=columns)
-    answers = [dict(zip(keys, m.predict(table))) for m in models]
-    probe_rows = _float_rows(probe[0], columns)
-    for m, got in zip(models, answers):  # the batched answer of a row must be the number it gets on its own
-        if not numpy.array_equal(m.predict(probe[0]), numpy.array([got[r.tobytes()] for r in probe_rows])):
+        try:
+            for m in models:
+                m.predict = record
+            each()
+        finally:
+            for m in models:
+                vars(m).pop("predict", None)
+        if not plain[0] or not seen:
             return each()
+        keys = list(seen)
+        table = pandas.DataFrame(numpy.vstack([seen[k] for k in keys]), columns=columns)
+        answers = [dict(zip(keys, m.predict(table))) for m in models]
+        probe_rows = _float_rows(probe[0], columns)
+        for m, got in zip(models, answers):  # the batched answer of a row must be the number it gets on its own
+            if not numpy.array_equal(m.predict(probe[0]), numpy.array([got[r.tobytes()] for r in probe_rows])):
+                return each()
+    except Exception:  # noqa: BLE001 - the plain path decides (and raises its own error, if any)
+        return each()
 
     def answer(m: Any, got: dict[bytes, Any]) -> Any:
         def predict(frame: Any) -> Any:

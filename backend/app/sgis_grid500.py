@@ -296,7 +296,8 @@ _CACHE: dict[Any, Any] = {}
 COVERAGE_TTL = 300  # a CLI import in another process shows up here within 5 minutes
 # then kept while the table is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
 from .data_stamp import StampedMemo  # noqa: E402
-_COVERAGE = StampedMemo(("sgis_grid500_values",), COVERAGE_TTL, slots=1)
+# an empty summary (no rows yet, or a failed read) is not kept: it is asked again next time (accuracy re-check 2026-12-03)
+_COVERAGE = StampedMemo(("sgis_grid500_values",), COVERAGE_TTL, slots=1, keep=lambda summary: summary["rows"] > 0)
 
 
 def coverage(db: Any) -> dict[str, Any]:

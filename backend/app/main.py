@@ -38,12 +38,11 @@ async def lifespan(app):
                 try: collector(db)
                 except Exception as exc:
                     db.rollback();s=db.get(DataSource,source);s.status='FAILED';s.quality='초기 수집 실패: '+type(exc).__name__;db.commit()
-        # a failure here stopped the API from starting (2026-12-03 M1): the factor rows already stored stay, a warning is left
-        try:
-            from .emissions import collect_factors
-            collect_factors(db)
-        except Exception as exc:
-            db.rollback();print('배출계수 읽기 실패(저장된 계수로 계속):',type(exc).__name__,exc)
+        # A failure here stops the API from starting, on purpose: collect_factors also checks the factor evidence text
+        # ('배출계수 증빙 불일치'), and no number should be computed past a failed factor check (2026-12-03 accuracy re-check:
+        # a same-day change that carried on with the stored factors was taken back)
+        from .emissions import collect_factors
+        collect_factors(db)
         # Parcel → grid lookup for the city-wide 건축HUB energy (built once from the cadastral layer).
         try:
             from .energy_parcels import ParcelGrid,build_parcel_grid

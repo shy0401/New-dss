@@ -95,25 +95,9 @@ def _call(path: str, body: dict[str, Any] | None = None, timeout: float = 5.0) -
         return 0, None
 
 
-STATUS_TTL_S = 5.0  # one bundle or report asked /status two or three times in a row (2026-12-03 S5)
-_STATUS: dict[str, Any] = {}
-
-
-def forget_status() -> None:
-    _STATUS.clear()
-
-
 def service_status() -> dict[str, Any]:
-    import time
-    hit = _STATUS.get("last")
-    if hit is not None and time.monotonic() - hit[0] < STATUS_TTL_S:
-        return dict(hit[1])
-    out = _read_status()
-    _STATUS["last"] = (time.monotonic(), out)
-    return dict(out)
-
-
-def _read_status() -> dict[str, Any]:
+    # Asked fresh every time (a 5-second memo of 2026-12-03 S5 was taken back the same day: right after the model became
+    # ready a report could still read "training" and leave its change-model part out, for a saving of a few ms)
     code, body = _call("/status", timeout=3.0)
     if code != 200 or not isinstance(body, dict):
         return {"status": "off", "reason": OFF}
@@ -339,13 +323,11 @@ def predict_area(body: AreaPredictIn, request: Request) -> dict[str, Any]:
     hit = _cached(key)
     if hit is not None:
         return dict(hit, cached=True)
-    from .budget import remaining
-    wait = remaining(PREDICT_TIMEOUT_S)  # inside a report: what its time budget leaves (2026-12-03 S5)
-    if wait < 1.0:
-        raise HTTPException(504, "보고서 시간 한도 안에 팀 변화 모델을 부를 시간이 남지 않았습니다(보고서의 다른 절은 그대로 작성). 변화 예측은 묶음 평가 화면에서 따로 볼 수 있습니다")
-    status_code, answer = _call("/predict-area", payload, timeout=wait)
+    # Always its own full limit, also inside a report's time budget: the change model's numbers are not dropped to save time
+    # (2026-12-03 accuracy re-check; only the narrative wording gives way to the budget, see area_report)
+    status_code, answer = _call("/predict-area", payload, timeout=PREDICT_TIMEOUT_S)
     if status_code == TIMEOUT:
-        raise HTTPException(504, SLOW.format(sec=wait))
+        raise HTTPException(504, SLOW.format(sec=PREDICT_TIMEOUT_S))
     if status_code == 0:
         raise HTTPException(503, OFF)
     if status_code != 200:

@@ -196,11 +196,9 @@ def test_area_predict_keeps_the_same_answer_a_short_while_per_trained_model(monk
     _client().post("/api/team-model/predict-area", json=dict(plan, years_after=3))   # another plan
     assert calls.count("/predict-area") == 2
     ready["at"] = "2026-11-23T09:00:00+0000"   # the model was trained again
-    team_model.forget_status()   # /status is kept 5 s (S5); a retrain takes minutes
     third = _client().post("/api/team-model/predict-area", json=plan).json()
     assert calls.count("/predict-area") == 3 and "cached" not in third
     ready["at"] = None   # no training time (not ready, or an old service): never kept
-    team_model.forget_status()
     _client().post("/api/team-model/predict-area", json=plan)
     _client().post("/api/team-model/predict-area", json=plan)
     assert calls.count("/predict-area") == 5
@@ -291,6 +289,16 @@ def test_service_predicts_the_rows_of_all_cells_together_with_the_same_answers(m
     assert server.predict_paths(P, ctx, paths, "object", None) == one_by_one  # not plain numbers → one by one
     assert [m.calls - c for m, c in zip(models, calls)] == [16, 16, 4, 4]
     assert server.predict_paths(P, ctx, paths[:1], None, None) == one_by_one[:1]  # one cell: nothing to batch
+
+    def divide_by_total(ctx, path, settings, change):  # a cell step that fails on the 0 answers of the collecting pass
+        total, sources = predict_one(ctx, path, settings, change)
+        return total, {k: v / total[0] for k, v in sources.items()}
+    P2 = SimpleNamespace(_predict_one=divide_by_total)
+    monkeypatch.setattr(server, "BATCH_PREDICT", False)
+    plain = server.predict_paths(P2, ctx, paths, None, None)
+    monkeypatch.setattr(server, "BATCH_PREDICT", True)
+    assert server.predict_paths(P2, ctx, paths, None, None) == plain  # accuracy re-check 12-03: falls back, same answers
+    assert all("predict" not in vars(m) for m in models)
 
 
 TEAM_DATASET_DOC = Path(__file__).resolve().parents[2] / "docs" / "TEAM_DATASET.md"

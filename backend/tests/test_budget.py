@@ -1,4 +1,4 @@
-"""보고서 시간 한도(2026-12-03 S5): 바깥 호출은 남은 시간만 기다리고, 시간이 모자라면 그 절만 비우고 보고서는 완성한다."""
+"""보고서 시간 한도(2026-12-03 S5): 요약 문장만 남은 시간에 맞추고(모자라면 같은 숫자의 근거 문장 서식), 숫자를 내는 팀 변화 모델은 늘 제 한도를 다 쓴다(같은 날 정확도 재점검)."""
 import pytest
 from fastapi import HTTPException
 
@@ -29,8 +29,16 @@ def test_no_narrative_call_without_time_left_and_the_engine_sentences_stand(monk
     assert out["mode"] == "TEMPLATE_FALLBACK" and out["paragraphs"] == ["구역 A"] and "시간 한도" in out["reason"]
 
 
-def test_no_team_model_call_without_time_left(monkeypatch):
-    monkeypatch.setattr(team_model, "_call", lambda *a, **k: pytest.fail("the service must not be asked") if a[0] != "/status" else (200, {"status": "ready", "ready_at": "x"}))
+def test_team_model_keeps_its_full_limit_inside_a_report_budget(monkeypatch):
+    # accuracy re-check (2026-12-03): the budget never shortens or skips the call that produces the change numbers
+    seen = []
+
+    def call(path, *a, **k):
+        if path == "/status":
+            return 200, {"status": "ready", "ready_at": "x"}
+        seen.append(k.get("timeout"))
+        return team_model.TIMEOUT, None
+    monkeypatch.setattr(team_model, "_call", call)
     monkeypatch.setattr(budget, "remaining", lambda cap: 0.5)
 
     class Req:
@@ -38,20 +46,10 @@ def test_no_team_model_call_without_time_left(monkeypatch):
     body = team_model.AreaPredictIn(region="52110", grids=["cell_968500_1762000"], new=[{"use": "residential", "floor_area_m2": 1000}])
     monkeypatch.setattr(team_model, "_model_region", lambda db, code, cells: "52110")
     monkeypatch.setattr(team_model, "Session", _NoDb)
-    with pytest.raises(HTTPException) as err:
-        team_model.predict_area(body, Req())
-    assert err.value.status_code == 504 and "시간 한도" in err.value.detail
-
-
-def test_status_is_asked_once_in_a_few_seconds(monkeypatch):
-    calls = []
-    monkeypatch.setattr(team_model, "_call", lambda path, *a, **k: calls.append(path) or (200, {"status": "ready", "regions": []}))
-    first = team_model.service_status()
-    first["status"] = "changed by a caller"
-    assert team_model.service_status()["status"] == "ready" and calls == ["/status"]  # a copy each time, asked once
-    team_model.forget_status()
-    team_model.service_status()
-    assert calls == ["/status", "/status"]
+    with budget.time_budget(1):
+        with pytest.raises(HTTPException) as err:
+            team_model.predict_area(body, Req())
+    assert seen == [team_model.PREDICT_TIMEOUT_S] and err.value.status_code == 504
 
 
 class _NoDb:
