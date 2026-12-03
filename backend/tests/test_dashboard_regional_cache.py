@@ -34,3 +34,24 @@ def test_regional_stats_are_the_direct_values_and_kept_until_the_sources_change(
         monkeypatch.setattr(quality, "quality_stamp", lambda db: "s2")  # a collection finished
         regional2, count2, matched2 = service.regional_energy_stats(db, 2025, None, None)
         assert count2 == 4 and matched2 == 3 and regional2[1]["electricity_kwh"] == 7.0
+
+
+def test_regional_stats_are_counted_again_when_the_row_condition_changes(monkeypatch):
+    """2026-12-03: the row condition is part of the key, so a changed region rule never reuses the old sums."""
+    import app.quality as quality
+    from app import service
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    EnergyMonthly.__table__.create(engine)
+    EmissionFactor.__table__.create(engine)
+    TestSession = sessionmaker(engine)
+    monkeypatch.setattr(service, "_REGIONAL", {})
+    monkeypatch.setattr(service, "_REGIONAL_LOCKS", {})
+    monkeypatch.setattr(quality, "quality_stamp", lambda db: "s1")   # no collection in between
+    with TestSession() as db:
+        db.add_all([_row(1, "202501", "cell_1", 100.0), _row(2, "202501", None, 50.0)])
+        db.commit()
+        everything = service.regional_energy_stats(db, 2025, None, EnergyMonthly.sigungu_code.in_(["52111", "52113"]))
+        nothing = service.regional_energy_stats(db, 2025, None, EnergyMonthly.sigungu_code.in_(["99999"]))
+        assert everything[1] == 2 and nothing[1] == 0
+        assert service.regional_energy_stats(db, 2025, None, EnergyMonthly.sigungu_code.in_(["52111", "52113"]))[1] == 2

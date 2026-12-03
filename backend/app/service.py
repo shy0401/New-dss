@@ -55,7 +55,11 @@ def regional_energy_stats(db,year,sc,clause):
     global _REGIONAL_GUARD
     if _REGIONAL_GUARD is None:_REGIONAL_GUARD=threading.Lock()
     region=sc.code if sc is not None else 'all'
-    stamp=quality_stamp(db);key=(id(db.get_bind()),region,int(year),stamp)
+    # the row condition is part of the key: a changed region rule (2026-12-03: NOT IN → IN) must not reuse old sums
+    import hashlib
+    try:cond=str(clause.compile(compile_kwargs={'literal_binds':True})) if clause is not None else ''
+    except Exception:cond=str(clause)
+    stamp=quality_stamp(db)+':'+hashlib.sha1(cond.encode()).hexdigest()[:10];key=(id(db.get_bind()),region,int(year),stamp)
     hit=_REGIONAL.get(key)
     if hit:return hit
     root=os.getenv('DATA_DIR');path=Path(root)/'cache'/'dashboard'/f'{region}_{int(year)}.json' if root and not os.getenv('PYTEST_CURRENT_TEST') else None
