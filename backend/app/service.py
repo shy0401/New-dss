@@ -11,8 +11,7 @@ def serialize(row):
         result[col.key]=value.isoformat() if isinstance(value,datetime) else value
     return result
 
-def factors_for(db,year=2025):
-    return {r.energy_type:serialize(r) for r in db.scalars(select(EmissionFactor).where(EmissionFactor.effective_from<=f'{year}-12-31').order_by(EmissionFactor.reference_year,EmissionFactor.effective_from))}
+from .emissions import factors_for  # noqa: E402,F401 - the yearly factor rule lives in emissions.py (2026-12-03 M2); callers import it from here
 
 def monthly_energy(db,grid_id=None,year=2025,clause=None):
     # Summed in SQL: the city-wide 건축HUB collection holds hundreds of thousands of rows per year.
@@ -174,15 +173,19 @@ def district_heat_text(est):
 # 17 s on every request. The rows of one region-year are shared by both heating groups and kept for POOLED_TTL (the same
 # five minutes as the area inputs, so new collections show up); the complexes are read with the columns used only.
 POOLED_TTL=300.0
-_POOLED_ROWS={}
-_SLIM_COMPLEXES={}
+# then kept while their table is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
+from .data_stamp import StampedMemo  # noqa: E402
+# study_regions too (accuracy re-check, same day): which rows a region reads comes from its 법정 codes, and for a region
+# without codes from the codes the other regions claim (legal_clause), so a region added or changed reads again at once
+_POOLED_ROWS=StampedMemo(('energy_monthly','study_regions'),POOLED_TTL,slots=64,keep=lambda rows:rows is not None)
+_SLIM_COMPLEXES=StampedMemo(('apartment_complexes',),POOLED_TTL,slots=1)
 
 def _pooled_rows(db,year,sc):
     """The K-apt-linked monthly energy rows of a region-year (None on a query error), kept for POOLED_TTL."""
-    import time
-    key=(sc.code if sc is not None else '*',year)
-    hit=_POOLED_ROWS.get(key)
-    if hit and time.monotonic()-hit[0]<POOLED_TTL:return hit[1]
+    key=(sc.code,tuple(sorted(sc.legal_codes or ())),year) if sc is not None else ('*',(),year)
+    return _POOLED_ROWS.get(db,key,lambda:_read_pooled_rows(db,year,sc))
+
+def _read_pooled_rows(db,year,sc):
     code=EnergyMonthly.raw_record['kapt_code'].as_string()
     query=select(EnergyMonthly.energy_type,EnergyMonthly.use_ym,EnergyMonthly.usage_kwh,code).where(EnergyMonthly.use_ym.between(f'{year}01',f'{year}12'),EnergyMonthly.usage_kwh.is_not(None),code.is_not(None))
     # 2026-12-03: the region's own 법정 시·군·구 codes (index sigungu_code · use_ym). For the original region ``legal_clause``
@@ -192,8 +195,6 @@ def _pooled_rows(db,year,sc):
     try:rows=[{'energy_type':t,'use_ym':ym,'usage_kwh':v,'kapt_code':c} for t,ym,v,c in db.execute(query)]
     except Exception:
         db.rollback();return None
-    if len(_POOLED_ROWS)>64:_POOLED_ROWS.clear()
-    _POOLED_ROWS[key]=(time.monotonic(),rows)
     return rows
 
 # 2026-11-24: kept as plain tuples, not ORM objects. A db.rollback() later in the filling request expires every ORM object of
@@ -203,14 +204,11 @@ SlimComplex=namedtuple('SlimComplex','kapt_code heating_type households gross_fl
 
 def _slim_complexes(db):
     """All K-apt complexes with the columns pooled_baseline and baseline_estimate use, kept for POOLED_TTL."""
-    import time
     from .kapt import ApartmentComplex
-    hit=_SLIM_COMPLEXES.get('all')
-    if hit and time.monotonic()-hit[0]<POOLED_TTL:return hit[1]
-    query=select(*(getattr(ApartmentComplex,f) for f in SlimComplex._fields))
-    complexes=[SlimComplex(*row) for row in db.execute(query)]
-    _SLIM_COMPLEXES['all']=(time.monotonic(),complexes)
-    return complexes
+    def read():
+        query=select(*(getattr(ApartmentComplex,f) for f in SlimComplex._fields))
+        return [SlimComplex(*row) for row in db.execute(query)]
+    return _SLIM_COMPLEXES.get(db,'all',read)
 
 def pooled_baseline(db,year,sc=None,heating=None):
     """Consistent baseline over every K-apt-linked parcel of a region (``sc``; None = all regions).

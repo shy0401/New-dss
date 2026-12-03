@@ -21,8 +21,10 @@ def pytest_configure(config):
 def fresh_region_grid_cache():
     """Each test starts without the two-minute region → grid-id cache (2026-12-03): a DB test that filled it with the real
     region's cells made a later in-memory test (test_model_rows) see those cells instead of its own."""
+    from app.data_stamp import forget_all
     from app.regions import forget_region_cache
     forget_region_cache()
+    forget_all()  # the table-stamped memories (2026-12-03 M5) too
     yield
 
 

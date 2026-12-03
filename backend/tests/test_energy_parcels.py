@@ -360,6 +360,8 @@ def test_a_year_kept_on_disk_is_used_after_a_restart_only_while_its_tables_are_u
     signal = {'now': 'energy_monthly:1;parcel_grid:1;building_register:1'}
     monkeypatch.setattr(energy_parcels, '_grid_energy_disk', lambda key: tmp_path / f"{key[0]}_{len(key[1] or ())}.json")
     monkeypatch.setattr(energy_parcels, '_grid_energy_signal', lambda db: signal['now'])
+    area = {'5211311600100110000': 100.0}
+    monkeypatch.setattr(energy_parcels, '_register_area', lambda db, codes=None: area)
     db, ParcelGrid = _parcel_db()
     db.add(ParcelGrid(pnu='5211311600100110000', grid_id='g1'))
     _hub_year(db, '52113', '11600', '0011', '0000', 100.0)
@@ -375,9 +377,33 @@ def test_a_year_kept_on_disk_is_used_after_a_restart_only_while_its_tables_are_u
     monkeypatch.undo()   # the real session and the real disk helpers again; re-patch the two helpers
     monkeypatch.setattr(energy_parcels, '_grid_energy_disk', lambda key: tmp_path / f"{key[0]}_{len(key[1] or ())}.json")
     monkeypatch.setattr(energy_parcels, '_grid_energy_signal', lambda db: signal['now'])
+    monkeypatch.setattr(energy_parcels, '_register_area', lambda db, codes=None: area)
     _hub_year(db, '52113', '11600', '0011', '0000', 50.0, year=2025, energy_type='GAS')
     db.commit()
     signal['now'] = 'energy_monthly:2;parcel_grid:1;building_register:1'   # rows were added
     restart()
     again = grid_building_energy(db, 2025, {'g1'})
     assert again['g1']['gas_kwh'] == 600.0 and again['g1']['electricity_kwh'] == 1200.0
+    # accuracy re-check 2026-12-03: a register read that gave nothing (a failed read returns {}) is not kept on disk
+    area.clear()
+    (tmp_path / '2025_1.json').unlink()
+    signal['now'] = 'energy_monthly:3;parcel_grid:1;building_register:1'
+    restart()
+    grid_building_energy(db, 2025, {'g1'})
+    assert not (tmp_path / '2025_1.json').exists()
+
+
+def test_a_disk_copy_is_tied_to_the_code_that_made_it(monkeypatch):
+    """Accuracy re-check 2026-12-03: the disk copy outlives the api image; a release that changes the rule (here a
+    changed source file) must not reuse the values of the old rule, even with every table unchanged."""
+    import app.data_stamp as data_stamp
+    from app import energy_parcels
+    monkeypatch.setattr(data_stamp, 'table_stamp', lambda db, names: 'energy_monthly:1,0,0,0')
+    monkeypatch.setattr(energy_parcels, '_GRID_ENERGY_CODE_ID', [])
+    first = energy_parcels._grid_energy_signal(object())
+    assert first.startswith('code:') and first.endswith(';energy_monthly:1,0,0,0')
+    monkeypatch.setattr(energy_parcels, '_GRID_ENERGY_CODE_ID', [])
+    monkeypatch.setattr(energy_parcels, '_code_fingerprint', lambda: 'another-rule')
+    assert energy_parcels._grid_energy_signal(object()) != first
+    monkeypatch.setattr(data_stamp, 'table_stamp', lambda db, names: None)
+    assert energy_parcels._grid_energy_signal(object()) is None  # no counters: no disk copy

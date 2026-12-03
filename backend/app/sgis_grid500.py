@@ -247,6 +247,7 @@ def _import(db: Any, base: Path, years: dict[int, list[Path]], ignored: list[str
     except OSError:
         pass
     _CACHE.clear()
+    _COVERAGE.clear()
     summary = coverage(db)
     _source(db)
     update_source(db, SOURCE_ID, summary["rows"], raw_count=summary["rows"], status="COLLECTED",
@@ -293,13 +294,18 @@ def _source(db: Any):
 # --------------------------------------------------------------------------- readers
 _CACHE: dict[Any, Any] = {}
 COVERAGE_TTL = 300  # a CLI import in another process shows up here within 5 minutes
+# then kept while the table is unchanged (2026-12-03 M5, data_stamp.StampedMemo)
+from .data_stamp import StampedMemo  # noqa: E402
+# an empty summary (no rows yet, or a failed read) is not kept: it is asked again next time (accuracy re-check 2026-12-03)
+_COVERAGE = StampedMemo(("sgis_grid500_values",), COVERAGE_TTL, slots=1, keep=lambda summary: summary["rows"] > 0)
 
 
 def coverage(db: Any) -> dict[str, Any]:
     """Years loaded, row counts and which themes each year has (cached until the next import)."""
-    cached = _CACHE.get("coverage")
-    if cached and time.monotonic() - cached[0] < COVERAGE_TTL:
-        return cached[1]
+    return _COVERAGE.get(db, "coverage", lambda: _read_coverage(db))
+
+
+def _read_coverage(db: Any) -> dict[str, Any]:
     try:
         rows = db.execute(select(SgisGrid500Value.year, func.count(), func.count(SgisGrid500Value.population), func.count(SgisGrid500Value.households),
                                  func.count(SgisGrid500Value.housing), func.count(SgisGrid500Value.workers))
@@ -311,7 +317,6 @@ def coverage(db: Any) -> dict[str, Any]:
     summary = {"years": years, "rows": sum(y["cells"] for y in years), "first_year": years[0]["year"] if years else None,
                "last_year": years[-1]["year"] if years else None, "last_cells": years[-1]["cells"] if years else 0,
                "base_year": next((y["year"] for y in years if y["year"] >= 2015 and y["population"]), None), "source": SOURCE_TEXT}
-    _CACHE["coverage"] = (time.monotonic(), summary)
     return summary
 
 

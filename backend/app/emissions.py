@@ -204,7 +204,33 @@ HISTORIC_ELECTRICITY = HISTORIC_ELECTRICITY + (
               "0.4330을 2025년 계산에 적용(그해 말까지 공표된 최신 승인 계수)."},
 )
 # Calculation year → factor, the same schedule the database holds (factors_for); used where no session is at hand.
+# 0.4541 (2024 approval, published 2025-03-31) is never chosen for a year (2025's own 0.4330 came out the same year) but
+# stays: the database holds that row (collect_factors) and standard.check_database compares this table with it year by year.
 ELECTRICITY_SCHEDULE = (("2019-01-02", 0.4594), ("2022-01-10", 0.4781), ("2025-03-31", 0.4541), ("2025-12-18", 0.4330))
+
+
+# The factor lookups in one place (2026-12-03, finals maintenance M2). Three rules, each for its own use:
+# * factors_for(db, year): the database rows of a calculation year (DATA_STANDARD 5.4: the latest approval published by
+#   31 December) — every yearly calculation.
+# * latest_factors(db): the latest row of each energy type for every year — the area before/after comparison, so that the
+#   change shows the use change only (area.build_history "factor_basis").
+# * electricity_factor_for_year(year): the same yearly rule from ELECTRICITY_SCHEDULE where no session is at hand.
+def factors_for(db, year=2025):
+    """Energy type → serialized EmissionFactor row in force for ``year`` (formerly service.factors_for, which re-exports it)."""
+    from sqlalchemy import select
+    from .service import serialize
+    query = select(EmissionFactor).where(EmissionFactor.effective_from <= f'{year}-12-31').order_by(EmissionFactor.reference_year, EmissionFactor.effective_from)
+    return {r.energy_type: serialize(r) for r in db.scalars(query)}
+
+
+def latest_factors(db) -> dict:
+    """Energy type (lower case) → the factor of its latest approval (kgCO2eq/kWh rows), the same for every year."""
+    from sqlalchemy import select
+    out = {}
+    for f in db.scalars(select(EmissionFactor).order_by(EmissionFactor.reference_year)):
+        if f.factor_unit == "kgCO2eq/kWh":
+            out[f.energy_type.lower()] = f.factor
+    return out
 
 
 def electricity_factor_for_year(year: int) -> float | None:

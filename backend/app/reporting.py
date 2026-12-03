@@ -393,10 +393,6 @@ def zoning_limitations(checks):
             add('지구단위계획구역에 걸친 대지는 지구단위계획이 정한 건폐율·용적률이 우선하므로 조례·시행령 상한 확인은 참고용입니다.')
     return lines
 
-def _zones(zc):
-    zones=(zc or {}).get('zones') or []
-    return ', '.join(f"{z['zone']} {z['share']:.0f}%" for z in zones[:3] if z.get('share') is not None) or '자료 없음'
-
 def _limits(zc):
     zc=zc or {}
     if zc.get('bcr_limit') is None or zc.get('far_limit') is None:return '판단 보류'

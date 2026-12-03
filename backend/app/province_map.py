@@ -169,11 +169,7 @@ def _share(part: float | None, whole: float | None) -> float | None:
     return round(part / whole * 100, 1)
 
 
-def _num(value: Any) -> float | int | None:
-    if value is None:
-        return None
-    value = float(value)
-    return int(value) if value.is_integer() else round(value, 1)
+from .national_map import _num  # noqa: E402 - the same rounding as the national map (2026-12-03 M3, two identical copies)
 
 
 def build_province(db: Any, province: dict[str, Any]) -> dict[str, Any]:

@@ -23,16 +23,11 @@ from .collection_preflight import CollectionBlockedError,available_collection_da
 
 @asynccontextmanager
 async def lifespan(app):
-    with engine.begin() as connection: connection.execute(text('CREATE EXTENSION IF NOT EXISTS postgis'))
-    Base.metadata.create_all(engine)
-    from .migrations import apply_migrations
-    apply_migrations(engine)
+    from .bootstrap import init_schema,ensure_gas_factor_quietly
+    init_schema()
     with Session() as db:
         seed_sources(db)
-        try:
-            from .emissions import ensure_gas_factor
-            ensure_gas_factor(db)
-        except Exception:db.rollback()
+        ensure_gas_factor_quietly(db)
         kma_asos.backfill_weather_observations(db)
         # K-apt rows stored before a rule change are re-judged by apply-standard when standard.VERSION changes (in the
         # background warm-up below), not here: with the nationwide K-apt months this pass took minutes at start-up and
@@ -43,6 +38,9 @@ async def lifespan(app):
                 try: collector(db)
                 except Exception as exc:
                     db.rollback();s=db.get(DataSource,source);s.status='FAILED';s.quality='초기 수집 실패: '+type(exc).__name__;db.commit()
+        # A failure here stops the API from starting, on purpose: collect_factors also checks the factor evidence text
+        # ('배출계수 증빙 불일치'), and no number should be computed past a failed factor check (2026-12-03 accuracy re-check:
+        # a same-day change that carried on with the stored factors was taken back)
         from .emissions import collect_factors
         collect_factors(db)
         # Parcel → grid lookup for the city-wide 건축HUB energy (built once from the cadastral layer).

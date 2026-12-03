@@ -38,6 +38,7 @@ NOT_IN_TEAM_CELLS = "같은 시의 다른 구 표만 있고, 이 구역의 칸�
 OFF = "팀 변화 모델 서비스가 꺼져 있습니다. 팀 인계 묶음이 있는 PC에서 `docker compose --profile team-model up -d team-model`로 켭니다."
 USES = ("residential", "commercial", "large_retail", "office", "officetel", "industrial", "knowledge_industry", "education", "medical_welfare", "other")
 # 팀 결과(2026-10-20, 00_합본_7차): 채택 기준과 학습에 없던 10개 지역 153사례 시험. 출처: 팀 인계 문서 5절, docs/results/model-results-ledger.md
+# Kept in code (the api image holds backend/ only); tests/test_team_model.py compares the development rows with docs/TEAM_DATASET.md 7.3 (2026-12-03 M4)
 ACCURACY = {
     "model": "HistGradientBoosting 변화 모델, seed 5개 평균, 개발 사례 쌍 가중 ×10 (ADR 0028)",
     "train": "42개 지역 259,160행(500m 칸 × 7개 해), 학습 쌍 573,018행",
@@ -95,6 +96,8 @@ def _call(path: str, body: dict[str, Any] | None = None, timeout: float = 5.0) -
 
 
 def service_status() -> dict[str, Any]:
+    # Asked fresh every time (a 5-second memo of 2026-12-03 S5 was taken back the same day: right after the model became
+    # ready a report could still read "training" and leave its change-model part out, for a saving of a few ms)
     code, body = _call("/status", timeout=3.0)
     if code != 200 or not isinstance(body, dict):
         return {"status": "off", "reason": OFF}
@@ -320,6 +323,8 @@ def predict_area(body: AreaPredictIn, request: Request) -> dict[str, Any]:
     hit = _cached(key)
     if hit is not None:
         return dict(hit, cached=True)
+    # Always its own full limit, also inside a report's time budget: the change model's numbers are not dropped to save time
+    # (2026-12-03 accuracy re-check; only the narrative wording gives way to the budget, see area_report)
     status_code, answer = _call("/predict-area", payload, timeout=PREDICT_TIMEOUT_S)
     if status_code == TIMEOUT:
         raise HTTPException(504, SLOW.format(sec=PREDICT_TIMEOUT_S))
