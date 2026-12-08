@@ -26,7 +26,7 @@
 | 3순위까지: + 탄소 상위 200 + 검증 겹침 전부 | 222 | 5,550 | 93.5% | 90.4% | 141 |
 | 전주 전체 | 916 | 22,900 | 100% | 100% | 141 |
 
-칸 목록: [grid100/jeonju_grid100_priority.csv](grid100/jeonju_grid100_priority.csv) (우선순위, 격자 ID, SGIS 500m 코드, 행정동, EPSG:5179 경계, 중심 경위도, 계측 탄소, 인구, 선정 이유), 같은 범위의 도형 [grid100/jeonju_grid100_priority.geojson](grid100/jeonju_grid100_priority.geojson) (EPSG:5179).
+칸 목록: [grid100/jeonju_grid100_priority.csv](grid100/jeonju_grid100_priority.csv) (우선순위, 격자 ID, SGIS 500m 코드, 행정동, EPSG:5179 경계, 중심 경위도, 계측 탄소, 선정 이유. 칸별 인구는 SGIS 자료제공 신청 자료라 2026-12-08 뺌, 위 표의 인구 비율은 그대로), 같은 범위의 도형 [grid100/jeonju_grid100_priority.geojson](grid100/jeonju_grid100_priority.geojson) (EPSG:5179).
 
 1순위에 많이 들어간 동: 송천1동(에코시티), 호성동·우아1동(대상지), 효자4·5동(효천·서부신시가지), 혁신동(만성·혁신도시), 서신동, 진북동, 노송동·중앙동(구도심), 송천2동, 인후3동.
 

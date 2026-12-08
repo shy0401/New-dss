@@ -393,7 +393,7 @@ scripts\dss.cmd ImportBundle -BundlePath D:\share\carbon-dss-bundle-20261008-xxx
 - **지역난방 열(추정)**: 구역이 500m 칸 하나일 때 그 칸의 단지 난방 방식으로 계산하고, 지역난방 단지가 있어 값이 나올 때만 한 줄 보입니다(기준 문서 5.16).
 - **필요한 노력**: **필요 감축량**, **신축만 효율화하면 필요한 개선률**, **지역 전체 효율 개선률**, **재생에너지 상쇄량**, **태양광 설비 용량**.
 
-![결과: 세 범위 표와 변화 모델](images/manual2/m2-44-area-result.jpg)
+![결과: 세 범위 표(팀 변화 모델 값과 카드는 PC 화면에서만이라 그림에서 가림, 1.5절)](images/manual2/m2-44-area-result.jpg)
 
 ![미래 개발과 감축 노력](images/manual2/m2-23-effort.jpg)
 

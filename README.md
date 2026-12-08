@@ -13,7 +13,7 @@
 |---|---|
 | 저장소 | https://github.com/shy0401/New-dss (코드 · 문서 · 테스트) |
 | 사용자 매뉴얼 | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) ([PDF](docs/manual/Carbon-Urban-DSS-사용자-매뉴얼.pdf)) — 모든 화면 · 기능, 사례 |
-| 시연 | 시연영상(제출물), 시연 주소 https://shy0401.github.io/Carbon-Urban-DSS/ (연구실 PC가 켜져 있을 때만 열리고, 시연 계정 로그인이 필요합니다) |
+| 시연 | 시연영상(제출물). 안내 주소 https://shy0401.github.io/Carbon-Urban-DSS/ 는 시연 서버를 켠 PC가 있을 때만 열리고 로그인이 필요합니다(2026-12-08 현재 꺼져 있음) |
 | 포함하지 않은 것 | DB · 원본 자료(`data/`), API 키(`.env`), 로컬 AI 모델. 팀 데이터셋에는 국토통계지도(국토지리정보원, 국외 반출 금지) 값이 들어 있어 저장소와 제출물에 넣지 않았습니다 |
 
 코드만 받아 실행하면 화면은 열리지만 DB가 비어 있어, 계산에 쓸 지역 자료부터 받아야 합니다. 자료는 공공데이터 키를 `.env`에 넣고 화면 **수집 데이터**에서 받습니다([데이터 재설정 · 수집 안내](docs/DATA_SETUP_GUIDE.md)). 같은 자료로 재현하는 절차는 [팀원 PC 재현](docs/TEAM_SETUP.md)에 있습니다.
