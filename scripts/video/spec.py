@@ -139,12 +139,7 @@ line("c06_10", "같은 시군의 행정동과 원단위를 비교해 이 구역�
      "같은 시·군 행정동 비교: 원단위 순위(등급 아님)", scroll="section[aria-label=\"같은 시·군·구 행정동 비교\"]", focus="section[aria-label=\"같은 시·군·구 행정동 비교\"]")
 line("c06_11", "감축 수단 조합에는 신축 절감률, 기존 건물 절감률, 태양광 용량을 함께 넣어 필요 감축량을 채우는지 확인합니다. 남은 양을 태양광으로 채우기 버튼도 있습니다.",
      "감축 수단 조합: 신축 % + 기존 건물 % + 태양광 kW → 필요 감축량 대비", scroll="#area-step-measures", focus="section[aria-label=\"감축 수단 조합\"]")
-line("c06_12", "시나리오 저장으로 여러 안을 저장하면 최대 네 개를 나란히 비교하고, 엑셀에서 여는 씨에스브이 파일로 내보낼 수 있습니다.",
-     "시나리오 저장 → 최대 4개 비교 · CSV 내보내기",
-     actions=[{"click": "[data-testid=\"area-summary\"] button:has-text(\"시나리오 저장\")"}, {"wait": 1200},
-              {"fill": ["input[aria-label=\"목표 감축률\"]", "30"]}, {"wait": 6000},
-              {"click": "[data-testid=\"area-summary\"] button:has-text(\"시나리오 저장\")"}, {"wait": 1500}],
-     scroll="#area-step-compare", focus="[data-testid=\"area-compare\"]")
+# c06_12(시나리오 저장 · 최대 4개 비교)는 뺌: 그 기능은 2026-11-05에 없앴음(docs/USER_MANUAL.md, AreaPage.test.tsx).
 line("c06_13", "마지막 단계에서 보고서를 작성합니다. 보고서의 숫자는 모두 계산 엔진의 근거 문장에서만 가져오고, 인쇄하거나 피디에프로 저장할 수 있습니다.",
      "보고서: 숫자는 계산 엔진 근거 문장에서만 · 인쇄·PDF", scroll="#area-step-report", focus=".area-report-form, #area-step-report")
 line("c06_14", "링크 복사를 누르면 구역과 입력이 담긴 주소가 복사돼, 다른 사람도 같은 조건으로 바로 열 수 있습니다. 링크로 분석 지역이 바뀌면 화면 위에 알림과 되돌리기 버튼이 나옵니다.",

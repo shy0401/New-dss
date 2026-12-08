@@ -1,20 +1,24 @@
 # Carbon Urban DSS
 
-> **저장소: https://github.com/shy0401/New-dss** (2026-11-16부터. 올리는 규칙은 [GIT 작업 방식](docs/GIT_WORKFLOW.md), 올리지 않는 것은 [AGENTS.md](AGENTS.md))
+도시개발 전후의 건물 탄소배출을 500m 격자 단위로 미리 평가하는 의사결정 지원 도구입니다. 산학협력 과제 「도시공간구조가 탄소배출량에 미치는 영향 분석」으로 만들었습니다(팀 지잇다).
 
-> **시연 주소(고정): https://shy0401.github.io/Carbon-Urban-DSS/** — 연구실 PC가 켜져 있으면 지금의 시연 서버로 옮겨 갑니다(시연 계정 로그인 필요). PC가 주소를 스스로 고칩니다: [GitHub Pages 고정 안내 주소](docs/DEPLOYMENT.md#github-pages-고정-안내-주소) · 바탕화면 **Carbon DSS 켜기/끄기** 버튼으로 Docker까지 켜고 끕니다([켜기·끄기 버튼](docs/DEPLOYMENT.md#바탕화면-켜기끄기-버튼))
->
-> **사용자 매뉴얼 2.0: [docs/USER_MANUAL.md](docs/USER_MANUAL.md)** ([PDF](docs/manual/Carbon-Urban-DSS-사용자-매뉴얼.pdf)) — 모든 화면·기능(4절), 켜기·끄기 버튼과 안내 주소, 사례 25개(전주·수원·서울 강동·부산 강서), 다른 PC에서 같은 결과 확인(`scripts\dss.cmd VerifyCases`). 사용 영상 만드는 법: [scripts/video](scripts/video/README.md)
-> **자료 범위와 완성도: [docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md)** — 지역·출처별 받은 기간과 빈 곳(2026-10-22 PC DB 집계), 진행 중인 대량 수집.
-> **팀원 과제: [docs/TEAM_TASKS_2026-10.md](docs/TEAM_TASKS_2026-10.md)** ([PPT](docs/presentation/Carbon-Urban-DSS-팀원-작업지시서.pptx) · [PDF](docs/presentation/Carbon-Urban-DSS-팀원-작업지시서.pdf)) · 발표: [기능과 시뮬레이션 사례 18장](docs/presentation/Carbon-Urban-DSS-기능과-시뮬레이션-사례.pptx) ([PDF](docs/presentation/Carbon-Urban-DSS-기능과-시뮬레이션-사례.pdf))
->
-> **팀 데이터셋 7차 인계(2026-10-20) 적용**: 53개 지역 × 7개 해 탄소공간지도 500m·개발 사례, 팀 변화 모델(개발 계획 → 배출 변화 추정)을 지도 격자 상세에서 씁니다(이 PC만). [팀 데이터셋 7절](docs/TEAM_DATASET.md#7-7차-인계-묶음-2026-10-20-2026-10-21-적용)
->
-> **작업 · 수치 · 변화 기록: [docs/records](docs/records/README.md)** — 모델 · 자료 · 화면 · 기준을 바꿀 때마다 왜, 무엇을, 숫자가 어떻게 바뀌었는지 남깁니다(최근: [변화 모델 개발 단위 평가 반영](docs/records/2026-11-19-dev-unit-model.md)).
->
-> **팀원 공통: 자료를 모으거나 계산·보고서를 만들기 전에 [공통 데이터 기준](docs/DATA_STANDARD.md)을 먼저 읽습니다.** (앱 메뉴 사용 방법 → 데이터 기준에서도 볼 수 있고, `python -m app.cli check-standard`로 점검합니다. 팀 자료 비교: [TEAM_DATA_COMPARISON](docs/TEAM_DATA_COMPARISON.md), 사람이 신청할 자료와 요청문: [EXTERNAL_DATA_REQUESTS](docs/EXTERNAL_DATA_REQUESTS.md))
+- 대상지와 개발계획(용도별 연면적 · 층수 · 세대)을 넣으면, 같은 지역 건물의 계량 전기로 만든 **지역 원단위**로 배출 증가량을 계산합니다. 과거 개발 사례로 학습한 **변화 모델**은 격자 전체의 변화를 범위와 함께 예측합니다.
+- 탄소중립 실현 수단(지붕 태양광, 단열 · 창호, 녹지 흡수 등)을 더해 남는 양을 보여 주고, 근거가 붙은 **검토 보고서**를 만듭니다.
+- 값마다 **관측 · 계산 · 추정 · 시나리오 · 대체 · 자료 없음**을 구분하고, 없는 값을 0으로 만들지 않습니다.
+- 지금 숫자와 한계는 [발표 반영 목록](docs/presentation/PRESENTATION_FACTS.md), 바뀐 내역은 [작업 기록](docs/records/README.md)에 있습니다.
 
-500m 격자 단위 공공데이터 기반 에너지·운영탄소 의사결정 프로토타입입니다. 전주시에서 시작했고, 이제 **전국 시·군·구 어디든 골라 그 지역 자료를 직접 수집해 같은 분석**을 할 수 있습니다([전국 적용](docs/NATIONWIDE.md)). **실측, 공공데이터 계산, 추정, 시나리오를 분리**하며, 결측값을 0으로 만들지 않습니다.
+## 제출물 안내
+
+| 항목 | 내용 |
+|---|---|
+| 저장소 | https://github.com/shy0401/New-dss (코드 · 문서 · 테스트) |
+| 사용자 매뉴얼 | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) ([PDF](docs/manual/Carbon-Urban-DSS-사용자-매뉴얼.pdf)) — 모든 화면 · 기능, 사례 |
+| 시연 | 시연영상(제출물), 시연 주소 https://shy0401.github.io/Carbon-Urban-DSS/ (연구실 PC가 켜져 있을 때만 열리고, 시연 계정 로그인이 필요합니다) |
+| 포함하지 않은 것 | DB · 원본 자료(`data/`), API 키(`.env`), 로컬 AI 모델. 팀 데이터셋에는 국토통계지도(국토지리정보원, 국외 반출 금지) 값이 들어 있어 저장소와 제출물에 넣지 않았습니다 |
+
+코드만 받아 실행하면 화면은 열리지만 DB가 비어 있어, 계산에 쓸 지역 자료부터 받아야 합니다. 자료는 공공데이터 키를 `.env`에 넣고 화면 **수집 데이터**에서 받습니다([데이터 재설정 · 수집 안내](docs/DATA_SETUP_GUIDE.md)). 같은 자료로 재현하는 절차는 [팀원 PC 재현](docs/TEAM_SETUP.md)에 있습니다.
+
+전주시에서 시작했고, 이제 **전국 시·군·구 어디든 골라 그 지역 자료를 직접 수집해 같은 분석**을 할 수 있습니다([전국 적용](docs/NATIONWIDE.md)).
 
 ## 사용 방법
 
@@ -42,9 +46,10 @@
 
 ## 실행
 
-Docker Desktop Linux 엔진을 켜고 이 폴더에서 실행합니다. 기존 `.env`는 보존하세요.
+Docker Desktop Linux 엔진을 켜고 이 폴더에서 실행합니다. 처음 받은 폴더에는 `.env`가 없어 `docker compose`가 `.env not found`로 멈추므로, 예시 파일을 먼저 복사합니다(이미 있는 `.env`는 덮어쓰지 않습니다). 키 칸은 비워 두어도 실행되며, 자료 수집에만 필요합니다.
 
 ```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up --build -d
 ```
 
@@ -123,7 +128,9 @@ npm run build
 
 별도 깨끗한 DB로 재현 검증하는 명령과 브라우저 E2E 결과는 [TESTING](docs/TESTING.md)에 설명합니다. `docker compose down`은 컨테이너를 내려도 DB 볼륨과 `data/`를 보존합니다. **`down -v`는 수집 DB를 삭제하므로 사용하지 마세요.**
 
-## 구현 안내
+## 문서 길잡이
+
+전체 목록은 [docs/README.md](docs/README.md)에 있습니다.
 
 - [디자인 시스템 D안 「도시계획 도면」](docs/DESIGN.md) · [적용 기록](docs/DESIGN_APPLY_LOG.md) — 화면 색·서체·근거 배지·결측 표시·지도 규칙의 기준
 - [Claude 인수인계서](docs/CLAUDE_HANDOFF_2026-09-23.md) (0절: 2026-09-23 결과, 경과) · [Claude 시작 프롬프트](docs/CLAUDE_START_PROMPT_2026-09-23.md) · [팀원 PC 재현](docs/TEAM_SETUP.md)
@@ -141,10 +148,13 @@ npm run build
 - [업체·지자체 활용 방식과 이 도구의 대응](docs/INDUSTRY_USE_CASES.md) (2026-10-10 조사, 지역 시뮬레이션 사용성 개선 근거)
 - [사용성·기능·화면·디자인 검토](docs/UX_REVIEW_2026-10-13.md) (2026-10-13, 실데이터 45회 측정, 고칠 목록 F1~F19)
 
-## 계획서 기반 최신 보완
+- 팀 작업 문서: [공통 데이터 기준](docs/DATA_STANDARD.md)(자료를 모으거나 계산 · 보고서를 만들기 전에 먼저 읽음, `python -m app.cli check-standard`로 점검) · [자료 범위와 완성도](docs/DATA_COVERAGE.md) · [팀 데이터셋](docs/TEAM_DATASET.md) · [팀 자료 비교](docs/TEAM_DATA_COMPARISON.md) · [신청할 자료와 요청문](docs/EXTERNAL_DATA_REQUESTS.md) · [팀원 과제 (2026-10)](docs/TEAM_TASKS_2026-10.md) · [GIT 작업 방식](docs/GIT_WORKFLOW.md) · 올리지 않는 것: [AGENTS.md](AGENTS.md) · 사용 영상 만드는 법: [scripts/video](scripts/video/README.md)
 
-지도 배경 타일의 출처 헤더 차단을 수정하고 타일 장애 시 분석 도형을 유지하도록 보완했습니다. K-apt 상세정보 364개 단지를 확보했으며, 추가 자료의 신청·설정 절차는 [데이터 재설정·수집 안내](docs/DATA_SETUP_GUIDE.md)를 확인하세요.
+## 시연 배포
 
-무료 HTTPS 시연 배포를 추가했습니다. Docker Desktop 실행 후 `powershell -ExecutionPolicy Bypass -File scripts/prototype.ps1 Start`로 시작합니다. 현재 주소·비밀번호는 로컬 `.secrets/prototype-access.md`에 저장됩니다. 바뀌는 터널 주소 대신 고정 안내 주소 https://shy0401.github.io/Carbon-Urban-DSS/ 를 공유하면 됩니다(`scripts/install-demo-watch.ps1`로 등록한 지킴이가 주소가 바뀔 때마다 고칩니다). PC가 켜진 동안 DB·수집 작업·로컬 AI까지 연결되며 접속에는 비밀번호가 필요합니다. [배포와 중지 방법](docs/DEPLOYMENT.md)을 확인하세요.
+무료 HTTPS 시연 배포가 있습니다. Docker Desktop 실행 후 `powershell -ExecutionPolicy Bypass -File scripts/prototype.ps1 Start`로 시작합니다. 현재 주소 · 비밀번호는 로컬 `.secrets/prototype-access.md`에만 저장됩니다. 바뀌는 터널 주소 대신 고정 안내 주소 https://shy0401.github.io/Carbon-Urban-DSS/ 를 공유하면 됩니다(`scripts/install-demo-watch.ps1`로 등록한 지킴이가 주소가 바뀔 때마다 고칩니다). PC가 켜진 동안 DB · 수집 작업 · 로컬 AI까지 연결되며 접속에는 비밀번호가 필요합니다. 바탕화면 **Carbon DSS 켜기/끄기** 버튼으로 Docker까지 켜고 끕니다. [배포와 중지 방법](docs/DEPLOYMENT.md)을 확인하세요.
 
-2026-09-14 보완: 분석 범위 공유, 지도·모바일 UI, 동일 범위 계획안 비교, 한국어 보고서 저장·출력, 선택형 로컬 AI를 추가했습니다. [구현 결과와 남은 작업](docs/IMPLEMENTATION_UPDATE.md)에서 최신 검증과 실행법을 확인하세요. 웹 메뉴의 **검토 보고서**에서 사용할 수 있습니다.
+## 지난 보완 (경과)
+
+- 지도 배경 타일의 출처 헤더 차단을 수정하고 타일 장애 시 분석 도형을 유지하도록 보완했습니다. K-apt 상세정보 364개 단지를 확보했으며, 추가 자료의 신청 · 설정 절차는 [데이터 재설정 · 수집 안내](docs/DATA_SETUP_GUIDE.md)에 있습니다.
+- 2026-09-14: 분석 범위 공유, 지도 · 모바일 UI, 한국어 보고서 저장 · 출력, 선택형 로컬 AI를 추가했습니다([구현 결과와 남은 작업](docs/IMPLEMENTATION_UPDATE.md)). 이때 넣은 계획안 나란히 비교는 2026-11-05에 없앴습니다. 지금 검토 보고서는 계획안 하나를 골라 그 계획의 탄소 감축 방안을 씁니다([사용자 매뉴얼](docs/USER_MANUAL.md)).
